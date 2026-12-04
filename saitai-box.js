@@ -160,7 +160,9 @@
         function renderValues(force = false) {
             const type = data.types[typeId];
             setText(logTitle, hasConfirmedData && mode === 'completed' ? type.name : RECORDS[mode].title);
-            setText(countHeading, RECORDS[mode].label);
+            const countLabel = RECORDS[mode].label;
+            setText(countHeading, mode === 'completed' ? '' : countLabel);
+            countHeading.setAttribute('aria-label', countLabel);
             const text = message || (!sync ? '共有データに接続できません' : sync.isPaused() ? '保存を保留中' :
                 !hasConfirmedData ? '共有データを読み込み中' : sync.getPending() ? '保存中' : saved ? '保存済み' : '');
             setText(status, text);
