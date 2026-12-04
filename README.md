@@ -58,6 +58,16 @@ Firebase SDKの前に `firebase-storage.js` を読み込み、SDKの保存可否
 
 通常シフトの欄は表示せず、その幅を備考欄に充てています。保存済みの通常シフトの値は保持し、備考などの編集でも上書きしません。
 
+## 臍帯箱
+
+日報管理の「臍帯箱」では、登録済みの名前で9種類を切り替え、日付ごとに完成記録を入力できます。在庫数は種類ごとの現在値で、臍帯箱総数には影響しません。
+
+臍帯箱総数は全種類で共通です。完成と不良を引き、削り直しを足します。記録の訂正・削除は前の値との差分だけ反映し、臍帯箱総数を直接入力しても過去の記録は変わりません。入力欄を離れるか Enter を押すと保存します。
+
+見出しの横のボタンで「桐製臍帯箱」と切り替えられます。桐製は「鶴亀社名無し」の1種類で、完成数・不良・削り直し・総数・在庫数は通常の臍帯箱と別に管理します。
+
+共有データは日報側の `saitai_box_records`（通常）と `saitai_box_kiri_records`（桐製）に分けて保存し、両方とも平日のPCバックアップに含まれます。ほかの日報・在庫データの移行はありません。
+
 ## バックアップ
 
 ブラウザ内の日付別バックアップと直近3件の履歴は新規作成・更新しません。すでに残っている控えは、保存した端末・ブラウザで同じサイトの `index.html?view=backup` を開くと確認できます。メニューからは非表示です。
@@ -77,4 +87,4 @@ PCのバックアップは、Windowsタスク スケジューラの `Nippo-Weekd
 - `1f-kenpin.html` + `1f-kenpin-app.js`
 - `saidan.html` + `saidan-app.js`
 
-共通で`style.css`、`1f-style.css`、`shared-sync.js`、`firebase-storage.js`、`app-version.json`、`local-entry.js`を使用します。シフト表には`shift-rotation.js`、`shift-preview.css`、`shift-hours.js`、`shift-hours.css`も必要です。`local-server.js`と`start-local.cmd`はローカル起動用で、公開ページの動作やFirebaseのデータには影響しません。
+共通で`style.css`、`1f-style.css`、`shared-sync.js`、`firebase-storage.js`、`app-version.json`、`local-entry.js`を使用します。シフト表には`shift-rotation.js`、`shift-preview.css`、`shift-hours.js`、`shift-hours.css`も、臍帯箱には`saitai-box.js`、`saitai-box.css`も必要です。`local-server.js`と`start-local.cmd`はローカル起動用で、公開ページの動作やFirebaseのデータには影響しません。

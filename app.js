@@ -1652,8 +1652,8 @@ const firebaseConfig = {
     measurementId: "G-SR8Y5NKQTZ"
 };
 
-const APP_BUILD_ID = '20261126-release-2026112602';
-const APP_BUILD_NUMBER = 2026112602;
+const APP_BUILD_ID = '20261204-release-2026120406';
+const APP_BUILD_NUMBER = 2026120406;
 const APP_VERSION_METADATA_PATH = 'app-version.json';
 const APP_VERSION_CHECK_INTERVAL_MS = 30000;
 const APP_LATEST_BUILD_LS_KEY = 'nippo_latest_app_build_number';
@@ -1873,6 +1873,8 @@ const DB_PATH = `${SECRET_KEY}/${isProduction ? 'nippo_records' : 'nippo_records
 const ROLL_DB_PATH = `${SECRET_KEY}/${isProduction ? 'roll_inventory' : 'roll_inventory_dev'}`;
 const NOTES_DB_PATH = `${SECRET_KEY}/${isProduction ? 'nippo_daily_notes' : 'nippo_daily_notes_dev'}`;
 const PROJECT_DB_PATH = `${SECRET_KEY}/${isProduction ? 'project_management' : 'project_management_dev'}`;
+const SAITAI_BOX_DB_PATH = `${SECRET_KEY}/${isProduction ? 'saitai_box_records' : 'saitai_box_records_dev'}`;
+const SAITAI_BOX_KIRI_DB_PATH = `${SECRET_KEY}/${isProduction ? 'saitai_box_kiri_records' : 'saitai_box_kiri_records_dev'}`;
 const LS_KEY = isProduction ? 'nippo_records' : 'nippo_records_dev';
 const NOTES_LS_KEY = isProduction ? 'nippo_daily_notes' : 'nippo_daily_notes_dev';
 
@@ -2708,6 +2710,11 @@ const hanaponBoxViewContainer = document.getElementById('hanapon-box-view-contai
 const viewHanaponBoxBtn = document.getElementById('view-hanapon-box');
 const snowsprintViewContainer = document.getElementById('snowsprint-view-container');
 const viewSnowsprintBtn = document.getElementById('view-snowsprint');
+const viewSaitaiBoxBtn = document.getElementById('view-saitai-box');
+const saitaiBoxPages = {
+    'saitai-box': { root: document.getElementById('saitai-box-view-container'), path: SAITAI_BOX_DB_PATH },
+    'saitai-box-kiri': { root: document.getElementById('saitai-box-kiri-view-container'), path: SAITAI_BOX_KIRI_DB_PATH }
+};
 const shiftViewContainer = document.getElementById('shift-view-container');
 const viewShiftBtn = document.getElementById('view-shift');
 const projectViewContainer = document.getElementById('project-view-container');
@@ -2801,7 +2808,7 @@ function init() {
     // Check URL parameters or localStorage for view
     const urlParams = new URLSearchParams(window.location.search);
     const viewParam = urlParams.get('view') || getStoredView();
-    if (viewParam && ['day', 'month', 'stock', 'sliver', 'hanapon', 'hanapon-box', 'snowsprint', 'shift', 'project', 'backup'].includes(viewParam)) {
+    if (viewParam && ['day', 'month', 'stock', 'sliver', 'hanapon', 'hanapon-box', 'snowsprint', 'saitai-box', 'saitai-box-kiri', 'shift', 'project', 'backup'].includes(viewParam)) {
         switchView(viewParam);
     } else {
         // Default to stock view if nothing is saved
@@ -2849,6 +2856,11 @@ function init() {
     viewHanaponBtn?.addEventListener('click', () => switchView('hanapon'));
     viewHanaponBoxBtn?.addEventListener('click', () => switchView('hanapon-box'));
     viewSnowsprintBtn?.addEventListener('click', () => switchView('snowsprint'));
+    viewSaitaiBoxBtn?.addEventListener('click', event => {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        switchView('saitai-box');
+    });
     viewShiftBtn?.addEventListener('click', () => switchView('shift'));
 
     document.getElementById('entry-form')?.addEventListener('submit', handleAddRecord);
@@ -2925,10 +2937,17 @@ function setupMobileMenu() {
 }
 
 function switchView(view) {
+    const boxPage = Object.hasOwn(saitaiBoxPages, view) ? saitaiBoxPages[view] : null;
+    const showSaitaiBox = Boolean(boxPage);
+    for (const page of Object.values(saitaiBoxPages)) {
+        if (page !== boxPage) page.controller?.flushEdit();
+    }
     if (view !== 'snowsprint') closeSnowsprintComment();
     if (dailyStartTimePresets) dailyStartTimePresets.hidden = view !== 'day';
     if (view !== 'day') dailyBulkTimeForm?.reset();
-    document.querySelector('header')?.classList.toggle('daily-start-time-header', view === 'day');
+    const header = document.querySelector('header');
+    header?.classList.toggle('daily-start-time-header', view === 'day');
+    header?.classList.toggle('saitai-box-page-header', showSaitaiBox);
     // Save current view to localStorage so it persists across reloads
     saveCurrentView(view);
     document.documentElement.removeAttribute('data-initial-view');
@@ -2955,6 +2974,8 @@ function switchView(view) {
             titleHeader.textContent = '鼻ぽん中箱在庫';
         } else if (view === 'snowsprint') {
             titleHeader.textContent = 'スノースプリント資材';
+        } else if (showSaitaiBox) {
+            titleHeader.textContent = window.SaitaiBox?.PAGES?.[view]?.title || '臍帯箱';
         } else if (view === 'shift') {
             titleHeader.textContent = 'シフト表';
         } else if (view === 'project') {
@@ -2973,6 +2994,11 @@ function switchView(view) {
     if (viewHanaponBtn) viewHanaponBtn.classList.toggle('active', view === 'hanapon');
     if (viewHanaponBoxBtn) viewHanaponBoxBtn.classList.toggle('active', view === 'hanapon-box');
     if (viewSnowsprintBtn) viewSnowsprintBtn.classList.toggle('active', view === 'snowsprint');
+    if (viewSaitaiBoxBtn) {
+        viewSaitaiBoxBtn.classList.toggle('active', showSaitaiBox);
+        if (showSaitaiBox) viewSaitaiBoxBtn.setAttribute('aria-current', view === 'saitai-box' ? 'page' : 'location');
+        else viewSaitaiBoxBtn.removeAttribute('aria-current');
+    }
     if (viewShiftBtn) viewShiftBtn.classList.toggle('active', view === 'shift');
     if (viewProjectBtn) viewProjectBtn.classList.toggle('active', view === 'project');
 
@@ -2984,6 +3010,9 @@ function switchView(view) {
     hanaponViewContainer.style.display = (view === 'hanapon') ? 'block' : 'none';
     hanaponBoxViewContainer.style.display = (view === 'hanapon-box') ? 'block' : 'none';
     snowsprintViewContainer.style.display = (view === 'snowsprint') ? 'block' : 'none';
+    for (const page of Object.values(saitaiBoxPages)) {
+        if (page.root) page.root.hidden = page !== boxPage;
+    }
     shiftViewContainer.style.display = (view === 'shift') ? 'block' : 'none';
     if (projectViewContainer) projectViewContainer.style.display = (view === 'project') ? 'block' : 'none';
     const backupViewContainer = document.getElementById('backup-view-container');
@@ -3057,7 +3086,7 @@ function switchView(view) {
         if (snowsprintMonthSelector) snowsprintMonthSelector.style.display = 'flex';
         if (dayDateSelector) dayDateSelector.style.display = 'none';
         if (prodViewToggle) prodViewToggle.style.display = 'none';
-    } else if (view === 'shift') {
+    } else if (view === 'shift' || showSaitaiBox) {
         if (stockMonthSelector) stockMonthSelector.style.display = 'none';
         if (sliverMonthSelector) sliverMonthSelector.style.display = 'none';
         if (hanaponMonthSelector) hanaponMonthSelector.style.display = 'none';
@@ -3110,6 +3139,13 @@ function switchView(view) {
     if (view === 'hanapon') renderHanapon();
     if (view === 'hanapon-box') renderHanaponBox();
     if (view === 'snowsprint') renderSnowsprint();
+    if (boxPage?.root && !boxPage.controller) {
+        initializeModuleSafely(window.SaitaiBox?.PAGES?.[view]?.title || '臍帯箱', () => {
+            boxPage.controller = window.SaitaiBox.mount(boxPage.root, {
+                database, path: boxPage.path, page: view, onSwitchPage: switchView, isHoliday: isJapaneseHoliday
+            });
+        });
+    }
     if (view === 'shift' && typeof shiftRenderMembers === 'function') shiftRenderMembers();
 }
 

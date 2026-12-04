@@ -1,0 +1,293 @@
+.saitai-box-page-header {
+    margin-bottom: 0.65rem;
+}
+
+.saitai-box-view {
+    display: grid;
+    min-width: 0;
+    gap: 1rem;
+    padding: 0 0.45rem 2rem;
+    font-family: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+.saitai-box-view * {
+    font-family: inherit;
+}
+
+.saitai-box-view[hidden],
+.saitai-box-view [hidden] {
+    display: none;
+}
+
+.saitai-box-heading,
+.saitai-box-log-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem 1rem;
+}
+
+.saitai-box-heading h1 {
+    font-size: 1.25rem;
+    font-weight: 800;
+}
+
+.saitai-box-page-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+}
+
+.saitai-box-page-switch {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+    color: var(--primary);
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.saitai-box-page-switch:hover {
+    border-color: var(--primary);
+}
+
+.saitai-box-heading .month-display-stock {
+    display: flex;
+    align-items: center;
+}
+
+.saitai-box-heading .nav-btn-stock,
+.saitai-box-heading select {
+    min-height: 40px;
+}
+
+.saitai-box-heading .nav-btn-stock:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.saitai-box-modes {
+    width: min(100%, 360px);
+    justify-self: start;
+}
+
+.saitai-box-modes .toggle-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 0.25rem;
+}
+
+.saitai-box-types {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-main);
+}
+
+.saitai-box-types[data-single-type] {
+    width: min(100%, 360px);
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.saitai-box-types button {
+    min-width: 0;
+    height: 46px;
+    padding: 0 0.35rem;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25;
+    cursor: pointer;
+}
+
+.saitai-box-types button span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.saitai-box-types button:hover {
+    background: var(--bg-card);
+    color: var(--text-main);
+}
+
+.saitai-box-types button[aria-pressed="true"] {
+    background: var(--primary);
+    color: #fff;
+}
+
+.saitai-box-types[aria-busy="true"] button {
+    visibility: hidden;
+}
+
+.saitai-box-view button:focus-visible,
+.saitai-box-page-switch:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.saitai-box-editors {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    align-items: end;
+}
+
+.saitai-box-editor {
+    display: grid;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.saitai-box-view input {
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.4rem 0.6rem;
+}
+
+.saitai-box-view input[type="number"] {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.saitai-box-view input:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+.saitai-box-view .is-negative,
+.saitai-box-status.is-error {
+    color: var(--danger);
+}
+
+.saitai-box-log {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+}
+
+.saitai-box-log-heading {
+    min-height: 52px;
+    padding: 0.65rem 1rem;
+}
+
+.saitai-box-log-heading h2 {
+    min-width: 0;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.saitai-box-status {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.saitai-box-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+.saitai-box-table th,
+.saitai-box-table td {
+    padding: 0.3rem 1rem;
+    border-top: 1px solid var(--border);
+    text-align: right;
+}
+
+.saitai-box-table th:first-child,
+.saitai-box-table td:first-child {
+    width: 44%;
+    text-align: left;
+}
+
+.saitai-box-table th,
+.saitai-box-table tfoot td {
+    height: 42px;
+    background: var(--bg-main);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.saitai-box-table tfoot td {
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+}
+
+.saitai-box-table input {
+    width: min(100%, 12rem);
+}
+
+.saitai-box-today {
+    background: rgba(var(--primary-rgb), 0.11);
+}
+
+@media (max-width: 950px) {
+    .saitai-box-types {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .saitai-box-types button {
+        position: relative;
+    }
+
+    .saitai-box-types button:not(:only-child, :nth-child(3n))::after,
+    .saitai-box-types button:nth-child(n+4)::before {
+        content: "";
+        position: absolute;
+        background: var(--border);
+        pointer-events: none;
+    }
+
+    .saitai-box-types button:not(:only-child, :nth-child(3n))::after {
+        inset-block: 2px;
+        inset-inline-end: -3px;
+        width: 1px;
+    }
+
+    .saitai-box-types button:nth-child(n+4)::before {
+        inset-inline: 2px;
+        inset-block-start: -3px;
+        height: 1px;
+    }
+}
+
+@media (max-width: 640px) {
+    .saitai-box-page-title {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .saitai-box-heading .month-selector-stock {
+        margin-inline-start: auto;
+    }
+
+    .saitai-box-table th,
+    .saitai-box-table td,
+    .saitai-box-log-heading {
+        padding-inline: 0.75rem;
+    }
+}

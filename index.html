@@ -3,21 +3,22 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="app-build-number" content="2026112602">
+    <meta name="app-build-number" content="2026120406">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="app-build-id" content="20261126-release-2026112602">
+    <meta name="app-build-id" content="20261204-release-2026120406">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>2階製造 - 記録ツール</title>
-    <script src="local-entry.js?v=20261126-release-2026112602"></script>
+    <script src="local-entry.js?v=20261204-release-2026120406"></script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261126-release-2026112602">
-    <link rel="stylesheet" href="shift-preview.css?v=20261126-release-2026112602">
-    <link rel="stylesheet" href="shift-hours.css?v=20261126-release-2026112602">
+    <link rel="stylesheet" href="style.css?v=20261204-release-2026120406">
+    <link rel="stylesheet" href="shift-preview.css?v=20261204-release-2026120406">
+    <link rel="stylesheet" href="shift-hours.css?v=20261204-release-2026120406">
+    <link rel="stylesheet" href="saitai-box.css?v=20261204-release-2026120406">
     <script>
         (function () {
             var initialView = new URLSearchParams(window.location.search).get('view');
@@ -36,12 +37,12 @@
     <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/ja.js"></script>
 
     <!-- Firebase SDK -->
-    <script src="firebase-storage.js?v=20261126-release-2026112602"></script>
+    <script src="firebase-storage.js?v=20261204-release-2026120406"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
-    <script src="shared-sync.js?v=20261126-release-2026112602"></script>
-    <script src="shift-rotation.js?v=20261126-release-2026112602"></script>
-    <script src="shift-hours.js?v=20261126-release-2026112602"></script>
+    <script src="shared-sync.js?v=20261204-release-2026120406"></script>
+    <script src="shift-rotation.js?v=20261204-release-2026120406"></script>
+    <script src="shift-hours.js?v=20261204-release-2026120406"></script>
 </head>
 
 <body>
@@ -66,13 +67,17 @@
                         <span class="nav-icon">・</span>
                         1階検品機
                     </a>
-                    <a href="javascript:void(0)" id="sidebar-view-day" class="nav-item active" onclick="switchView('day')">
+                    <a href="javascript:void(0)" id="sidebar-view-day" class="nav-item" onclick="switchView('day')">
                         <span class="nav-icon">・</span>
                         2階製造
                     </a>
                     <a href="saidan.html" class="nav-item">
                         <span class="nav-icon">・</span>
                         裁断
+                    </a>
+                    <a href="index.html?view=saitai-box" id="view-saitai-box" class="nav-item">
+                        <span class="nav-icon">・</span>
+                        臍帯箱
                     </a>
                 </nav>
             </div>
@@ -159,7 +164,7 @@
                         <button id="view-month-btn" class="toggle-btn">月別集計</button>
                     </div>
 
-                    <div class="date-selector" id="dayDateSelector">
+                    <div class="date-selector" id="dayDateSelector" style="display: none;">
                         <input type="date" id="current-date-picker">
                     </div>
 
@@ -220,7 +225,7 @@
                 </div>
             </header>
 
-            <div id="day-view-container">
+            <div id="day-view-container" style="display: none;">
                 <div id="daily-start-time-targets" class="daily-start-time-targets" role="group" aria-label="時刻の変更対象機械">
                     <div class="daily-start-time-heading">
                         <span>対象機械</span>
@@ -680,6 +685,65 @@
             </div>
 
             <!-- ========================================== -->
+            <!-- ========= Saitai Box View ================ -->
+            <!-- ========================================== -->
+            <section id="saitai-box-view-container" class="saitai-box-view" hidden></section>
+            <section id="saitai-box-kiri-view-container" class="saitai-box-view" hidden></section>
+            <template id="saitai-box-page-template">
+                <div class="saitai-box-heading">
+                    <div class="saitai-box-page-title">
+                        <h1 data-saitai-title tabindex="-1"></h1>
+                        <a class="saitai-box-page-switch" data-saitai-page-switch></a>
+                    </div>
+                    <div class="month-selector-stock" role="group" aria-label="表示する年月">
+                        <button type="button" class="nav-btn-stock" data-saitai-month-step="-1" aria-label="前月" title="前月">←</button>
+                        <div class="month-display-stock">
+                            <select class="year-select-stock" data-saitai-year aria-label="年"></select>
+                            <span class="month-separator-stock">年</span>
+                            <select class="month-select-stock" data-saitai-month aria-label="月"></select>
+                            <span class="month-separator-stock">月</span>
+                        </div>
+                        <button type="button" class="nav-btn-stock" data-saitai-month-step="1" aria-label="次月" title="次月">→</button>
+                    </div>
+                </div>
+
+                <div class="view-toggle saitai-box-modes" role="group" aria-label="記録の種類">
+                    <button type="button" class="toggle-btn active" data-saitai-mode="completed" aria-pressed="true">完成数</button>
+                    <button type="button" class="toggle-btn" data-saitai-mode="defects" aria-pressed="false">不良</button>
+                    <button type="button" class="toggle-btn" data-saitai-mode="rework" aria-pressed="false">削り直し</button>
+                </div>
+
+                <div class="saitai-box-types" data-saitai-types role="group" aria-label="臍帯箱の種類" aria-busy="true"></div>
+
+                <div class="saitai-box-editors">
+                    <label class="saitai-box-editor">
+                        <span data-saitai-total-label></span>
+                        <input type="number" inputmode="numeric" min="0" step="1" data-saitai-edit="unfinished" autocomplete="off" disabled>
+                    </label>
+                    <label class="saitai-box-editor" data-saitai-type-setting>
+                        <span>在庫数</span>
+                        <input type="number" inputmode="numeric" min="0" step="1" data-saitai-edit="stock" autocomplete="off" disabled>
+                    </label>
+                </div>
+
+                <div class="saitai-box-log">
+                    <div class="saitai-box-log-heading">
+                        <h2 data-saitai-log-title></h2>
+                        <span class="saitai-box-status" data-saitai-status role="status">共有データを読み込み中</span>
+                    </div>
+                    <table class="saitai-box-table">
+                        <thead>
+                            <tr><th scope="col">日付</th><th scope="col" data-saitai-count-heading>完成数</th></tr>
+                        </thead>
+                        <tbody></tbody>
+                        <tfoot>
+                            <tr><th scope="row">月合計</th><td data-saitai-month-total></td></tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </template>
+
+            <!-- ========================================== -->
             <!-- ========= Shift Table View =============== -->
             <!-- ========================================== -->
             <div id="shift-view-container" style="display: none;">
@@ -926,7 +990,8 @@
         </div>
     </div>
 
-    <script src="app.js?v=20261126-release-2026112602"></script>
+    <script src="saitai-box.js?v=20261204-release-2026120406"></script>
+    <script src="app.js?v=20261204-release-2026120406"></script>
 </body>
 
 </html>
