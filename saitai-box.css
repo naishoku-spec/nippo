@@ -157,6 +157,10 @@
     font-weight: 700;
 }
 
+.saitai-box-editor > span {
+    overflow-wrap: anywhere;
+}
+
 .saitai-box-view input {
     min-width: 0;
     min-height: 44px;

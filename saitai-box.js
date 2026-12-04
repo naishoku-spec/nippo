@@ -105,6 +105,7 @@
         const modeButtons = Array.from(root.querySelectorAll('[data-saitai-mode]'));
         const typeTabs = $('[data-saitai-types]');
         const stockSetting = $('[data-saitai-type-setting]');
+        const stockLabel = $('[data-saitai-stock-label]');
         const unfinishedInput = $('[data-saitai-edit="unfinished"]');
         const stockInput = $('[data-saitai-edit="stock"]');
         const summaryInputs = [unfinishedInput, stockInput];
@@ -121,7 +122,7 @@
         $('table').setAttribute('aria-labelledby', logTitle.id);
         unfinishedInput.id = `${page}-unfinished`;
         stockInput.id = `${page}-stock`;
-        $('[data-saitai-total-label]').textContent = `${title}総数`;
+        $('[data-saitai-total-label]').textContent = `${title}残数`;
         typeTabs.toggleAttribute('data-single-type', typeIds.length === 1);
 
         const otherPage = page === 'saitai-box' ? 'saitai-box-kiri' : 'saitai-box';
@@ -171,6 +172,7 @@
             const unfinished = unfinishedTotal(data);
             setInput(unfinishedInput, unfinished, force);
             unfinishedInput.classList.toggle('is-negative', unfinished < 0);
+            setText(stockLabel, `${type.name}在庫数`);
             setInput(stockInput, type.stock, force);
             for (const input of summaryInputs) input.disabled = !editable;
 
