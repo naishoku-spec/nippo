@@ -20,25 +20,20 @@
     display: none;
 }
 
-.saitai-box-heading,
-.saitai-box-log-heading {
+.saitai-box-heading {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     gap: 0.5rem 1rem;
 }
 
-.saitai-box-heading h1 {
-    font-size: 1.25rem;
-    font-weight: 800;
-}
-
-.saitai-box-page-title {
+.saitai-box-toolbar,
+.saitai-box-page-links {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 1rem;
+    gap: 0.5rem;
 }
 
 .saitai-box-page-switch {
@@ -59,6 +54,40 @@
     border-color: var(--primary);
 }
 
+.saitai-box-page-switch[data-saitai-page-link] {
+    background: transparent;
+    border-color: currentColor;
+}
+
+.saitai-box-page-switch[data-saitai-page-link]:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+}
+
+.saitai-box-page-switch[data-saitai-page-link="saitai-box"] {
+    color: #b91c1c;
+}
+
+.saitai-box-page-switch[data-saitai-page-link="saitai-box-kiri"] {
+    color: #14532d;
+}
+
+.saitai-box-page-switch[data-saitai-page-link="saitai-box-plan"] {
+    color: #876200;
+}
+
+[data-theme="dark"] .saitai-box-page-switch[data-saitai-page-link="saitai-box"] {
+    color: #fca5a5;
+}
+
+[data-theme="dark"] .saitai-box-page-switch[data-saitai-page-link="saitai-box-kiri"] {
+    color: #86efac;
+}
+
+[data-theme="dark"] .saitai-box-page-switch[data-saitai-page-link="saitai-box-plan"] {
+    color: #facc15;
+}
+
 .saitai-box-heading .month-display-stock {
     display: flex;
     align-items: center;
@@ -77,9 +106,11 @@
 .saitai-box-modes {
     width: min(100%, 360px);
     justify-self: start;
+    gap: 4px;
 }
 
 .saitai-box-modes .toggle-btn {
+    position: relative;
     flex: 1 1 0;
     min-width: 0;
     min-height: 44px;
@@ -102,6 +133,7 @@
 }
 
 .saitai-box-types button {
+    position: relative;
     min-width: 0;
     height: 46px;
     padding: 0 0.35rem;
@@ -113,6 +145,17 @@
     font-weight: 700;
     line-height: 1.25;
     cursor: pointer;
+}
+
+.saitai-box-modes .toggle-btn:not(:last-child)::after,
+.saitai-box-types button:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    inset-block: 2px;
+    inset-inline-end: -3px;
+    width: 1px;
+    background: var(--border);
+    pointer-events: none;
 }
 
 .saitai-box-types button span {
@@ -190,39 +233,94 @@
     background: var(--bg-card);
 }
 
-.saitai-box-log-heading {
-    min-height: 52px;
-    padding: 0.65rem 1rem;
-}
-
-.saitai-box-log-heading h2 {
-    min-width: 0;
-    font-size: 1rem;
-    overflow-wrap: anywhere;
-}
-
 .saitai-box-status {
     color: var(--text-muted);
     font-size: 0.8rem;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+.saitai-box-log-status {
+    padding: 0.25rem 1rem;
+    text-align: end;
 }
 
 .saitai-box-table {
+    --saitai-box-count-width: 12rem;
+    --saitai-box-cell-inset: 1rem;
+    --saitai-box-entry-size: 36px;
+    --saitai-box-entry-gap: 0.5rem;
+    --saitai-box-entry-space: calc(var(--saitai-box-entry-size) + var(--saitai-box-entry-gap));
+    --saitai-box-entry-end-space: var(--saitai-box-entry-space);
     width: 100%;
     table-layout: fixed;
     border-collapse: collapse;
 }
 
+.saitai-box-table[data-saitai-record-view="completed"] {
+    --saitai-box-entry-end-space: 0px;
+}
+
 .saitai-box-table th,
 .saitai-box-table td {
-    padding: 0.3rem 1rem;
+    padding: 0.3rem var(--saitai-box-cell-inset);
     border-top: 1px solid var(--border);
     text-align: right;
 }
 
 .saitai-box-table th:first-child,
-.saitai-box-table td:first-child {
-    width: 44%;
+.saitai-box-table .saitai-box-date-cell {
     text-align: left;
+}
+
+.saitai-box-entry-controls {
+    display: inline-grid;
+    grid-template-columns: minmax(0, 1fr) var(--saitai-box-entry-size);
+    align-items: center;
+    gap: var(--saitai-box-entry-gap);
+    width: min(100%, calc(var(--saitai-box-count-width) + var(--saitai-box-entry-space)));
+    vertical-align: middle;
+}
+
+.saitai-box-table[data-saitai-record-view="completed"] .saitai-box-entry-controls {
+    grid-template-columns: var(--saitai-box-entry-size) minmax(0, 1fr);
+}
+
+.saitai-box-entry-action {
+    display: inline-grid;
+    place-items: center;
+    width: var(--saitai-box-entry-size);
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-card);
+    color: var(--primary);
+    font-size: 1.25rem;
+    cursor: pointer;
+}
+
+.saitai-box-entry-action:hover:not(:disabled) {
+    border-color: var(--primary);
+}
+
+.saitai-box-entry-action:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.saitai-box-entry-action[data-saitai-remove-entry] {
+    color: var(--danger);
+}
+
+.saitai-box-entry-action[data-saitai-remove-entry]:hover:not(:disabled) {
+    border-color: currentColor;
+}
+
+.saitai-box-table .saitai-box-entry-number {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    text-align: start;
 }
 
 .saitai-box-table th,
@@ -240,39 +338,253 @@
 }
 
 .saitai-box-table input {
-    width: min(100%, 12rem);
+    width: min(100%, var(--saitai-box-count-width));
+}
+
+.saitai-box-table thead th:not(:first-child) {
+    width: calc(var(--saitai-box-count-width) + 2 * var(--saitai-box-cell-inset));
+}
+
+.saitai-box-table thead th:nth-child(2) {
+    width: calc(var(--saitai-box-count-width) + var(--saitai-box-entry-space) + 2 * var(--saitai-box-cell-inset));
+}
+
+.saitai-box-count-label {
+    display: block;
+    width: min(100%, var(--saitai-box-count-width));
+    margin-inline-start: auto;
+    text-align: center;
+}
+
+.saitai-box-table th:nth-child(2) .saitai-box-count-label {
+    width: min(calc(100% - var(--saitai-box-entry-space)), var(--saitai-box-count-width));
+    margin-inline-end: var(--saitai-box-entry-end-space);
+}
+
+.saitai-box-table tfoot td:nth-child(2) {
+    padding-inline-end: calc(var(--saitai-box-cell-inset) + var(--saitai-box-entry-end-space));
 }
 
 .saitai-box-today {
     background: rgba(var(--primary-rgb), 0.11);
 }
 
+.saitai-plan-sheet {
+    --saitai-plan-slash: #1e3a8a;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+}
+
+.saitai-plan-status {
+    min-height: 1.75rem;
+    padding: 0.25rem 0.75rem;
+    text-align: end;
+}
+
+.saitai-plan-columns,
+.saitai-plan-row {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) minmax(4.5rem, 6.5rem) repeat(2, 44px);
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.75rem;
+    border-top: 1px solid var(--border);
+}
+
+.saitai-plan-columns {
+    background: var(--bg-main);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.saitai-plan-columns span:last-child {
+    text-align: center;
+}
+
+.saitai-plan-row {
+    align-items: start;
+}
+
+.saitai-plan-row-number {
+    display: grid;
+    align-content: center;
+    min-height: 44px;
+    color: var(--text-muted);
+    text-align: center;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.saitai-plan-count {
+    min-width: 0;
+}
+
+.saitai-plan-count input {
+    width: 100%;
+}
+
+.saitai-plan-remaining {
+    display: block;
+    padding: 0.25rem 0.375rem 0;
+    color: var(--text-muted);
+    text-align: end;
+    font-size: 0.75rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.saitai-plan-product {
+    position: relative;
+    min-width: 0;
+}
+
+.saitai-plan-product::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: 0.85rem;
+    width: 0.42rem;
+    height: 0.42rem;
+    border: solid var(--text-muted);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-75%) rotate(45deg);
+    pointer-events: none;
+}
+
+.saitai-plan-name {
+    display: block;
+    position: relative;
+    min-width: 0;
+}
+
+.saitai-box-view .saitai-plan-name input {
+    width: 100%;
+    padding-inline-end: 2rem;
+}
+
+.saitai-plan-strike {
+    display: none;
+    position: absolute;
+    inset: 0.72rem auto auto 0.65rem;
+    width: calc(100% - 2.5rem);
+    height: calc(100% - 1.44rem);
+    overflow: visible;
+    pointer-events: none;
+    fill: none;
+    stroke: var(--saitai-plan-slash);
+    stroke-width: 2px;
+    stroke-linecap: round;
+}
+
+.saitai-plan-row.is-crossed .saitai-plan-strike {
+    display: block;
+}
+
+.saitai-plan-options {
+    position: absolute;
+    z-index: 10;
+    inset: calc(100% + 4px) 0 auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.saitai-plan-options.opens-up {
+    inset: auto 0 calc(100% + 4px);
+}
+
+.saitai-plan-options [role="group"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.saitai-plan-option-heading {
+    grid-column: 1 / -1;
+    padding: 0.4rem 0.65rem;
+    background: var(--bg-main);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.saitai-plan-options [role="option"] {
+    display: grid;
+    align-content: center;
+    min-height: 2.5rem;
+    padding: 0.4rem 0.65rem;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+.saitai-plan-options [role="option"]:hover,
+.saitai-plan-options [aria-selected="true"] {
+    color: var(--primary);
+    background: rgba(var(--primary-rgb), 0.08);
+}
+
+.saitai-plan-row button {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-main);
+    background: var(--bg-card);
+    font-size: 1.125rem;
+    cursor: pointer;
+}
+
+.saitai-plan-row button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.saitai-plan-row button[data-saitai-plan-action="slash"] {
+    color: var(--saitai-plan-slash);
+    font-weight: 700;
+}
+
+.saitai-plan-row button[aria-pressed="true"] {
+    border-color: var(--saitai-plan-slash);
+    background: rgba(var(--primary-rgb), 0.08);
+}
+
+.saitai-plan-more summary {
+    min-height: 44px;
+    padding: 0.65rem 0.9rem;
+    border-top: 1px solid var(--border);
+    color: var(--primary);
+    font-size: 0.875rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
 @media (max-width: 950px) {
+    .saitai-box-table thead th:not(:first-child) {
+        width: 32%;
+    }
+
+    .saitai-box-table thead th:nth-child(2) {
+        width: 40%;
+    }
+
     .saitai-box-types {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-}
 
-@media (max-width: 768px) {
-    .saitai-box-types button {
-        position: relative;
+    .saitai-box-types button:nth-child(3n)::after {
+        content: none;
     }
 
-    .saitai-box-types button:not(:only-child, :nth-child(3n))::after,
     .saitai-box-types button:nth-child(n+4)::before {
         content: "";
         position: absolute;
         background: var(--border);
         pointer-events: none;
-    }
-
-    .saitai-box-types button:not(:only-child, :nth-child(3n))::after {
-        inset-block: 2px;
-        inset-inline-end: -3px;
-        width: 1px;
-    }
-
-    .saitai-box-types button:nth-child(n+4)::before {
         inset-inline: 2px;
         inset-block-start: -3px;
         height: 1px;
@@ -280,18 +592,43 @@
 }
 
 @media (max-width: 640px) {
-    .saitai-box-page-title {
-        width: 100%;
-        justify-content: space-between;
+    .saitai-plan-columns,
+    .saitai-plan-row {
+        grid-template-columns: 1.4rem minmax(0, 1fr) repeat(2, 44px);
+        gap: 0.375rem;
+        padding-inline: 0.5rem;
     }
 
-    .saitai-box-heading .month-selector-stock {
-        margin-inline-start: auto;
+    .saitai-plan-product {
+        grid-column: 2 / -1;
     }
 
-    .saitai-box-table th,
-    .saitai-box-table td,
-    .saitai-box-log-heading {
-        padding-inline: 0.75rem;
+    .saitai-plan-columns span:not(:last-child) {
+        display: none;
+    }
+
+    .saitai-plan-columns span:last-child,
+    .saitai-plan-count {
+        grid-column: 2;
+        justify-self: end;
+        width: min(100%, 6.5rem);
+    }
+
+    .saitai-box-log-status {
+        padding-inline: 0.5rem;
+    }
+
+    .saitai-box-table {
+        --saitai-box-cell-inset: 0.5rem;
+        --saitai-box-entry-size: 30px;
+        --saitai-box-entry-gap: 0.25rem;
+    }
+
+    .saitai-box-table .saitai-box-date-cell {
+        font-size: 0.85rem;
+    }
+
+    .saitai-box-table input {
+        padding-inline: 0.35rem;
     }
 }

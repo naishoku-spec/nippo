@@ -1652,8 +1652,8 @@ const firebaseConfig = {
     measurementId: "G-SR8Y5NKQTZ"
 };
 
-const APP_BUILD_ID = '20261204-release-2026120408';
-const APP_BUILD_NUMBER = 2026120408;
+const APP_BUILD_ID = '20261207-release-2026120714';
+const APP_BUILD_NUMBER = 2026120714;
 const APP_VERSION_METADATA_PATH = 'app-version.json';
 const APP_VERSION_CHECK_INTERVAL_MS = 30000;
 const APP_LATEST_BUILD_LS_KEY = 'nippo_latest_app_build_number';
@@ -1875,6 +1875,7 @@ const NOTES_DB_PATH = `${SECRET_KEY}/${isProduction ? 'nippo_daily_notes' : 'nip
 const PROJECT_DB_PATH = `${SECRET_KEY}/${isProduction ? 'project_management' : 'project_management_dev'}`;
 const SAITAI_BOX_DB_PATH = `${SECRET_KEY}/${isProduction ? 'saitai_box_records' : 'saitai_box_records_dev'}`;
 const SAITAI_BOX_KIRI_DB_PATH = `${SECRET_KEY}/${isProduction ? 'saitai_box_kiri_records' : 'saitai_box_kiri_records_dev'}`;
+const SAITAI_BOX_PLAN_DB_PATH = `${SECRET_KEY}/${isProduction ? 'saitai_box_plan' : 'saitai_box_plan_dev'}`;
 const LS_KEY = isProduction ? 'nippo_records' : 'nippo_records_dev';
 const NOTES_LS_KEY = isProduction ? 'nippo_daily_notes' : 'nippo_daily_notes_dev';
 
@@ -2713,8 +2714,10 @@ const viewSnowsprintBtn = document.getElementById('view-snowsprint');
 const viewSaitaiBoxBtn = document.getElementById('view-saitai-box');
 const saitaiBoxPages = {
     'saitai-box': { root: document.getElementById('saitai-box-view-container'), path: SAITAI_BOX_DB_PATH },
-    'saitai-box-kiri': { root: document.getElementById('saitai-box-kiri-view-container'), path: SAITAI_BOX_KIRI_DB_PATH }
+    'saitai-box-kiri': { root: document.getElementById('saitai-box-kiri-view-container'), path: SAITAI_BOX_KIRI_DB_PATH },
+    'saitai-box-plan': { root: document.getElementById('saitai-box-plan-view-container'), path: SAITAI_BOX_PLAN_DB_PATH, title: '生産予定' }
 };
+let saitaiBoxProgress;
 const shiftViewContainer = document.getElementById('shift-view-container');
 const viewShiftBtn = document.getElementById('view-shift');
 const projectViewContainer = document.getElementById('project-view-container');
@@ -2808,7 +2811,7 @@ function init() {
     // Check URL parameters or localStorage for view
     const urlParams = new URLSearchParams(window.location.search);
     const viewParam = urlParams.get('view') || getStoredView();
-    if (viewParam && ['day', 'month', 'stock', 'sliver', 'hanapon', 'hanapon-box', 'snowsprint', 'saitai-box', 'saitai-box-kiri', 'shift', 'project', 'backup'].includes(viewParam)) {
+    if (viewParam && ['day', 'month', 'stock', 'sliver', 'hanapon', 'hanapon-box', 'snowsprint', ...Object.keys(saitaiBoxPages), 'shift', 'project', 'backup'].includes(viewParam)) {
         switchView(viewParam);
     } else {
         // Default to stock view if nothing is saved
@@ -2861,6 +2864,16 @@ function init() {
         event.preventDefault();
         switchView('saitai-box');
     });
+    for (const { root } of Object.values(saitaiBoxPages)) {
+        root?.addEventListener('click', event => {
+            const target = event.target.closest('[data-saitai-page-link]')?.dataset.saitaiPageLink;
+            if (!target || !Object.hasOwn(saitaiBoxPages, target) || event.button !== 0
+                || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            switchView(target);
+            saitaiBoxPages[target].root?.focus({ preventScroll: true });
+        });
+    }
     viewShiftBtn?.addEventListener('click', () => switchView('shift'));
 
     document.getElementById('entry-form')?.addEventListener('submit', handleAddRecord);
@@ -2939,6 +2952,7 @@ function setupMobileMenu() {
 function switchView(view) {
     const boxPage = Object.hasOwn(saitaiBoxPages, view) ? saitaiBoxPages[view] : null;
     const showSaitaiBox = Boolean(boxPage);
+    const boxTitle = boxPage?.title || window.SaitaiBox?.PAGES?.[view]?.title || '臍帯箱';
     for (const page of Object.values(saitaiBoxPages)) {
         if (page !== boxPage) page.controller?.flushEdit();
     }
@@ -2975,7 +2989,7 @@ function switchView(view) {
         } else if (view === 'snowsprint') {
             titleHeader.textContent = 'スノースプリント資材';
         } else if (showSaitaiBox) {
-            titleHeader.textContent = window.SaitaiBox?.PAGES?.[view]?.title || '臍帯箱';
+            titleHeader.textContent = boxTitle;
         } else if (view === 'shift') {
             titleHeader.textContent = 'シフト表';
         } else if (view === 'project') {
@@ -3140,10 +3154,20 @@ function switchView(view) {
     if (view === 'hanapon-box') renderHanaponBox();
     if (view === 'snowsprint') renderSnowsprint();
     if (boxPage?.root && !boxPage.controller) {
-        initializeModuleSafely(window.SaitaiBox?.PAGES?.[view]?.title || '臍帯箱', () => {
-            boxPage.controller = window.SaitaiBox.mount(boxPage.root, {
-                database, path: boxPage.path, page: view, onSwitchPage: switchView, isHoliday: isJapaneseHoliday
-            });
+        initializeModuleSafely(boxTitle, () => {
+            if (database && window.SaitaiBoxPlan && !saitaiBoxProgress) {
+                const productSources = Object.entries(window.SaitaiBox.PAGES).map(([page, { title }]) => ({
+                    page, title, path: saitaiBoxPages[page].path
+                }));
+                saitaiBoxProgress = window.SaitaiBoxPlan.observeProgress(database, SAITAI_BOX_PLAN_DB_PATH, productSources);
+            }
+            if (view === 'saitai-box-plan') {
+                boxPage.controller = window.SaitaiBoxPlan.mount(boxPage.root, { database, path: boxPage.path, progress: saitaiBoxProgress });
+            } else {
+                boxPage.controller = window.SaitaiBox.mount(boxPage.root, {
+                    database, path: boxPage.path, page: view, isHoliday: isJapaneseHoliday, planProgress: saitaiBoxProgress
+                });
+            }
         });
     }
     if (view === 'shift' && typeof shiftRenderMembers === 'function') shiftRenderMembers();

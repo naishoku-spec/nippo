@@ -1,8 +1,8 @@
 (function (global) {
     'use strict';
 
-    const BUILD_ID = '20261204-release-2026120408';
-    const BUILD_NUMBER = 2026120408;
+    const BUILD_ID = '20261207-release-2026120714';
+    const BUILD_NUMBER = 2026120714;
     const VERSION_PATH = new URL('app-version.json', document.currentScript?.src || document.baseURI || global.location.href).toString();
     const VERSION_CHECK_INTERVAL_MS = 30000;
     const LATEST_BUILD_KEY = 'nippo_latest_app_build_number';

@@ -12,8 +12,10 @@ const japanDate = '2026-11-18';
 const backupName = 'nippo-backup_' + japanDate + '.json';
 const saitaiBox = { unfinishedOffset: 90, types: { 'type-1': { name: 'Box', stock: 12, completed: { '2026-11-18': 8 } } } };
 const kiriBox = { unfinishedOffset: 30, types: { 'type-1': { name: 'Kiri box', stock: 15, completed: { '2026-11-18': 4 } } } };
+const saitaiPlan = { 'row-1': { name: 'Box', quantity: 25, crossedName: '' } };
 const nippo = '{"nippo_records":{"count":12345678901234567890},"saidan_daily_notes":{"note":"fixture"},"1f_nippo_daily_notes":{"note":"another"},' +
-    '"saitai_box_records":' + JSON.stringify(saitaiBox) + ',"saitai_box_kiri_records":' + JSON.stringify(kiriBox) + ',"nippo_records_dev":{"test":true}}';
+    '"saitai_box_records":' + JSON.stringify(saitaiBox) + ',"saitai_box_kiri_records":' + JSON.stringify(kiriBox) +
+    ',"saitai_box_plan":' + JSON.stringify(saitaiPlan) + ',"nippo_records_dev":{"test":true}}';
 const shift = '{"2026-11":{"comment":"fixture"}}';
 
 async function withDirectory(t) {
@@ -71,10 +73,11 @@ test('weekday backup contains both snapshots and every production key, without c
     assert.equal(record.formatVersion, 1);
     assert.deepEqual(record.projects['shift-table-427cd'], JSON.parse(shift));
     assert.deepEqual(Object.keys(record.projects['nippo-f7e61']), [
-        'nippo_records', 'saidan_daily_notes', '1f_nippo_daily_notes', 'saitai_box_records', 'saitai_box_kiri_records'
+        'nippo_records', 'saidan_daily_notes', '1f_nippo_daily_notes', 'saitai_box_records', 'saitai_box_kiri_records', 'saitai_box_plan'
     ]);
     assert.deepEqual(record.projects['nippo-f7e61'].saitai_box_records, saitaiBox);
     assert.deepEqual(record.projects['nippo-f7e61'].saitai_box_kiri_records, kiriBox);
+    assert.deepEqual(record.projects['nippo-f7e61'].saitai_box_plan, saitaiPlan);
     assert.match(text, /"count":12345678901234567890/);
     assert.deepEqual(await fs.readdir(config.directory), [backupName]);
 });

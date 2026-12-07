@@ -13,13 +13,20 @@
     const NAME_LIMIT = 40;
     const MIN_YEAR = 1900;
     const MAX_YEAR = 2199;
-    const RECORDS = {
-        completed: { title: '完成数', label: '完成数' },
-        defects: { title: '不良', label: '不良数' },
-        rework: { title: '削り直し', label: '削り直し数' }
+    const RECORD_LABELS = {
+        completed: '完成数',
+        stockUsed: '在庫使用数',
+        defects: '不良数',
+        rework: '削り直し数'
+    };
+    const RECORD_VIEWS = {
+        completed: { title: '完成数', records: ['completed', 'stockUsed'] },
+        adjustments: { title: '不良・削り直し', records: ['defects', 'rework'] }
     };
     const sum = counts => Object.values(counts).reduce((total, count) => total + count, 0);
     const isCount = value => Number.isInteger(value) && value >= 0 && value <= MAX_COUNT;
+    const isTotal = value => Number.isSafeInteger(value) && value >= 0;
+    const isEntryId = value => typeof value === 'string' && /^entry-[a-z0-9-]{1,64}$/.test(value);
     const cleanName = value => typeof value === 'string' ? value.trim().slice(0, NAME_LIMIT) : '';
     const dateKey = (year, month, day) => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const daysInMonth = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -36,26 +43,151 @@
         return Object.fromEntries(Object.entries(value).filter(([day, count]) => isDateKey(day) && isCount(count)));
     }
 
+    const isPlanRef = value => typeof value === 'string' && value.length > 0 && value.length <= 160;
+    const isTypeMode = mode => mode === 'completed' || mode === 'stockUsed';
+    const makePlanLink = (ref, baseline, stockBaseline = 0) => ({ ref, baseline, ...(stockBaseline ? { stockBaseline } : {}) });
+    const stockBalance = (offset, used, surplus) => offset === null ? null : offset + surplus - used;
+
+    function normalizePlanLink(link) {
+        if (isPlanRef(link?.ref) && isTotal(link?.baseline)) {
+            return makePlanLink(link.ref, link.baseline, isTotal(link.stockBaseline) ? link.stockBaseline : 0);
+        }
+    }
+
+    function normalizeExtraEntries(value, records) {
+        const days = {};
+        for (const [day, entries] of Object.entries(value ?? {})) {
+            if (!isDateKey(day)) continue;
+            const valid = {};
+            for (const [id, entry] of Object.entries(entries ?? {})) {
+                if (!isEntryId(id)) continue;
+                const counts = Object.fromEntries(records.filter(record => isCount(entry?.[record])).map(record => [record, entry[record]]));
+                if (!Object.keys(counts).length) continue;
+                // Missing means an older slot that shares the day's link; false means a new slot without a plan.
+                if (isTypeMode(records[0]) && Object.hasOwn(entry, 'planLink')) {
+                    counts.planLink = normalizePlanLink(entry.planLink) ?? false;
+                }
+                valid[id] = counts;
+            }
+            if (Object.keys(valid).length) days[day] = valid;
+        }
+        return days;
+    }
+
+    function recordOwner(data, mode, id) {
+        if (isTypeMode(mode) && Object.hasOwn(data.types, id)) return data.types[id];
+        if (mode === 'defects' || mode === 'rework') return data;
+    }
+    const entryCount = (owner, mode, day, entryId) => entryId ? owner.extraEntries[day]?.[entryId]?.[mode] : owner[mode][day];
+    const usesEntryPlan = (entryId, entry) => Boolean(entryId && (!entry || entry.planLink !== undefined));
+
+    function entryPlanLink(type, day, entryId) {
+        const entry = type.extraEntries[day]?.[entryId];
+        return usesEntryPlan(entryId, entry) ? entry?.planLink : type.planLinks?.[day];
+    }
+
+    function dailyTotal(owner, mode, day, dayPlanOnly = false) {
+        let count = owner[mode][day];
+        for (const entry of Object.values(owner.extraEntries[day] ?? {})) {
+            if (dayPlanOnly && entry.planLink !== undefined) continue;
+            if (entry[mode] !== undefined) count = (count ?? 0) + entry[mode];
+        }
+        return count;
+    }
+
+    function recordCounts(owner, mode, dayPlanOnly = false) {
+        const extraDays = Object.keys(owner.extraEntries);
+        if (!extraDays.length) return owner[mode];
+        const counts = { ...owner[mode] };
+        for (const day of extraDays) {
+            const total = dailyTotal(owner, mode, day, dayPlanOnly);
+            if (total !== undefined) counts[day] = total;
+        }
+        return counts;
+    }
+
+    const stockUsedTotal = type => sum(recordCounts(type, 'stockUsed'));
+    const hasDayPlanCounts = (type, day) => RECORD_VIEWS.completed.records.some(record => dailyTotal(type, record, day, true) !== undefined);
+
+    function planAmounts(type) {
+        const totals = new Map();
+        const add = ({ ref, baseline, stockBaseline = 0 }, completed = 0, used = 0) => {
+            const amount = totals.get(ref) ?? { completed: 0, used: 0 };
+            amount.completed += Math.max(0, completed - baseline);
+            amount.used += Math.max(0, used - stockBaseline);
+            totals.set(ref, amount);
+        };
+        for (const [day, link] of Object.entries(type.planLinks ?? {})) {
+            add(link, dailyTotal(type, 'completed', day, true), dailyTotal(type, 'stockUsed', day, true));
+        }
+        for (const entries of Object.values(type.extraEntries)) {
+            for (const entry of Object.values(entries)) {
+                if (entry.planLink) add(entry.planLink, entry.completed, entry.stockUsed);
+            }
+        }
+        return totals;
+    }
+
+    function planSurplus(amount, quantity) {
+        return amount ? Math.max(0, amount.completed - Math.max(0, quantity - amount.used)) : 0;
+    }
+
+    function surplusStock(type) {
+        if (!type.stockSurplusPlans.length) return 0;
+        const amounts = planAmounts(type);
+        return type.stockSurplusPlans.reduce((total, { id, quantity, previous }) =>
+            total + Math.max(0, planSurplus(amounts.get(id), quantity) - previous), 0);
+    }
+
+    function normalizeSurplusPlans(value) {
+        if (!Array.isArray(value)) return [];
+        const plans = new Map();
+        for (const plan of value) {
+            if (isPlanRef(plan?.id) && isCount(plan.quantity) && plan.quantity > 0
+                && Number.isSafeInteger(plan.previous) && plan.previous >= 0) {
+                plans.set(plan.id, { id: plan.id, quantity: plan.quantity, previous: plan.previous });
+            }
+        }
+        return [...plans.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    }
+
+    function normalizeType(type, defaultName) {
+        const normalized = {
+            name: cleanName(type?.name) || defaultName,
+            completed: normalizeCounts(type?.completed),
+            stockUsed: normalizeCounts(type?.stockUsed),
+            extraEntries: normalizeExtraEntries(type?.extraEntries, RECORD_VIEWS.completed.records),
+            stockSurplusPlans: normalizeSurplusPlans(type?.stockSurplusPlans)
+        };
+        const planLinks = {};
+        for (const [day, value] of Object.entries(type?.planLinks ?? {})) {
+            const link = normalizePlanLink(value);
+            if (link && isDateKey(day) && hasDayPlanCounts(normalized, day)) planLinks[day] = link;
+        }
+        if (Object.keys(planLinks).length) normalized.planLinks = planLinks;
+        // Keep manual stock counts independent of logged inventory movements.
+        const surplus = surplusStock(normalized);
+        const used = stockUsedTotal(normalized);
+        const stockOffset = Number.isSafeInteger(type?.stockOffset) ? type.stockOffset
+            : isCount(type?.stock) ? type.stock + used - surplus : null;
+        return { ...normalized, stock: stockBalance(stockOffset, used, surplus), stockOffset };
+    }
+
     function normalize(value, page = 'saitai-box') {
         // Keep empty collections in the merge baseline, even when Firebase omits them.
         return {
             unfinishedOffset: Number.isSafeInteger(value?.unfinishedOffset) ? value.unfinishedOffset : 0,
-            types: Object.fromEntries(Object.entries(PAGES[page].typeNames).map(([id, defaultName]) => {
-                const type = value?.types?.[id];
-                return [id, {
-                    name: cleanName(type?.name) || defaultName,
-                    stock: isCount(type?.stock) ? type.stock : null,
-                    completed: normalizeCounts(type?.completed)
-                }];
-            })),
+            types: Object.fromEntries(Object.entries(PAGES[page].typeNames).map(([id, defaultName]) =>
+                [id, normalizeType(value?.types?.[id], defaultName)])),
             defects: normalizeCounts(value?.defects),
-            rework: normalizeCounts(value?.rework)
+            rework: normalizeCounts(value?.rework),
+            extraEntries: normalizeExtraEntries(value?.extraEntries, RECORD_VIEWS.adjustments.records)
         };
     }
 
     function unfinishedTotal(data) {
-        const completed = Object.values(data.types).reduce((total, type) => total + sum(type.completed), 0);
-        return data.unfinishedOffset - completed - sum(data.defects) + sum(data.rework);
+        const completed = Object.values(data.types).reduce((total, type) => total + sum(recordCounts(type, 'completed')), 0);
+        return data.unfinishedOffset - completed - sum(recordCounts(data, 'defects')) + sum(recordCounts(data, 'rework'));
     }
 
     function setUnfinishedTotal(data, count) {
@@ -65,31 +197,245 @@
         return { ...data, unfinishedOffset: data.unfinishedOffset + (count - current) };
     }
 
-    function setTypeField(data, id, field, value) {
-        if (!Object.hasOwn(data.types, id) || data.types[id][field] === value) return data;
-        return { ...data, types: { ...data.types, [id]: { ...data.types[id], [field]: value } } };
-    }
-
     function setStock(data, id, count) {
-        return count === null || isCount(count) ? setTypeField(data, id, 'stock', count) : data;
+        if (!Object.hasOwn(data.types, id) || (count !== null && !isCount(count))) return data;
+        const type = data.types[id];
+        if (count === type.stock) return data;
+        const stockOffset = count === null ? null : count + stockUsedTotal(type) - surplusStock(type);
+        return { ...data, types: { ...data.types, [id]: { ...type, stock: count, stockOffset } } };
     }
 
     function getCounts(data, mode, id) {
-        if (mode === 'completed') return data.types[id]?.completed;
-        if (mode === 'defects' || mode === 'rework') return data[mode];
+        const owner = recordOwner(data, mode, id);
+        if (owner) return recordCounts(owner, mode);
     }
 
-    function setDailyCount(data, mode, id, day, count) {
-        if (!isDateKey(day) || (count !== null && !isCount(count))) return data;
-        const existing = getCounts(data, mode, id);
-        if (!existing || (existing[day] ?? null) === count) return data;
-        const counts = { ...existing };
-        if (count === null) delete counts[day];
-        else counts[day] = count;
-        return mode === 'completed' ? setTypeField(data, id, 'completed', counts) : { ...data, [mode]: counts };
+    function setPlanLink(type, day, link) {
+        const { planLinks, ...rest } = type;
+        if (!link && !planLinks?.[day]) return type;
+        const links = { ...planLinks };
+        if (link) links[day] = link;
+        else delete links[day];
+        return Object.keys(links).length ? { ...rest, planLinks: links } : rest;
     }
 
-    function mount(root, { database, path, page = 'saitai-box', onSwitchPage, sharedSync = global.SharedSync, now = new Date(), isHoliday = () => false }) {
+    function stockUsageError(type, previous, count) {
+        const difference = (count ?? 0) - (previous ?? 0);
+        if (type.stock === null) return difference > 0 ? '先にこの製品の在庫数を入力してください' : '';
+        const remaining = type.stock - difference;
+        if (difference > 0 && remaining < 0) return '在庫数が足りません。使用数を確認してください';
+        return remaining > MAX_COUNT ? '訂正後の在庫数が入力できる上限を超えます' : '';
+    }
+
+    function setExtraEntry(owner, day, entryId, entry) {
+        const extraEntries = { ...owner.extraEntries };
+        const entries = { ...extraEntries[day] };
+        if (entry) entries[entryId] = entry;
+        else delete entries[entryId];
+        if (Object.keys(entries).length) extraEntries[day] = entries;
+        else delete extraEntries[day];
+        return { ...owner, extraEntries };
+    }
+
+    function setEntryCount(owner, mode, day, entryId, count, link) {
+        if (!entryId) {
+            const counts = { ...owner[mode] };
+            if (count === null) delete counts[day];
+            else counts[day] = count;
+            return { ...owner, [mode]: counts };
+        }
+        // Leave original daily fields in place; additional entries merge independently by ID.
+        const entry = { ...owner.extraEntries[day]?.[entryId] };
+        if (count === null) delete entry[mode];
+        else entry[mode] = count;
+        if (link !== undefined) entry.planLink = link;
+        return setExtraEntry(owner, day, entryId, Object.keys(entry).some(key => key !== 'planLink') ? entry : null);
+    }
+
+    function setDailyCount(data, mode, id, day, count, planRef, planQuantity, entryId = '') {
+        if (!isDateKey(day) || (count !== null && !isCount(count)) || (entryId !== '' && !isEntryId(entryId))) return data;
+        const before = recordOwner(data, mode, id);
+        if (!before) return data;
+        const previous = entryCount(before, mode, day, entryId) ?? null;
+        if (previous === count || (mode === 'stockUsed' && stockUsageError(before, previous, count))) return data;
+        if (!isTypeMode(mode)) return setEntryCount(before, mode, day, entryId, count);
+        const entry = before.extraEntries[day]?.[entryId];
+        const ownPlan = usesEntryPlan(entryId, entry);
+        const increased = count > (previous ?? 0);
+        let link = entryPlanLink(before, day, entryId);
+        if (!link && increased && isPlanRef(planRef)) {
+            const baseline = ownPlan ? entry?.completed : dailyTotal(before, 'completed', day, true);
+            const stockBaseline = ownPlan ? entry?.stockUsed : dailyTotal(before, 'stockUsed', day, true);
+            link = makePlanLink(planRef, baseline ?? 0, stockBaseline ?? 0);
+        }
+        let type = setEntryCount(before, mode, day, entryId, count, ownPlan ? (link || false) : undefined);
+        if (!ownPlan) type = setPlanLink(type, day, hasDayPlanCounts(type, day) ? link : null);
+        const ref = link?.ref;
+        if (mode === 'completed' && increased && ref && isCount(planQuantity) && planQuantity > 0) {
+            const rule = type.stockSurplusPlans.find(plan => plan.id === ref);
+            const amountsBefore = planAmounts(before).get(ref);
+            if (!rule || (planQuantity !== rule.quantity && planSurplus(amountsBefore, rule.quantity) <= rule.previous)) {
+                // Revisions alone do not restock past production. Keep the original basis while it has credited stock.
+                const previous = planSurplus(amountsBefore, planQuantity);
+                type.stockSurplusPlans = normalizeSurplusPlans([
+                    ...type.stockSurplusPlans.filter(plan => plan.id !== ref), { id: ref, quantity: planQuantity, previous }
+                ]);
+            }
+        }
+        return updateTypeBalance(data, id, type, before);
+    }
+
+    function updateTypeBalance(data, id, type, before) {
+        const surplus = surplusStock(type);
+        if (type.stockOffset === null && surplus > 0) {
+            const priorSurplus = surplusStock(before);
+            if (surplus > priorSurplus) type.stockOffset = stockUsedTotal(before) - priorSurplus;
+        }
+        type.stock = stockBalance(type.stockOffset, stockUsedTotal(type), surplus);
+        return { ...data, types: { ...data.types, [id]: type } };
+    }
+
+    function removeDailyEntry(data, mode, id, day, entryId) {
+        if (!isDateKey(day) || !isEntryId(entryId)) return data;
+        const before = recordOwner(data, mode, id);
+        if (!before?.extraEntries[day]?.[entryId]) return data;
+        const owner = setExtraEntry(before, day, entryId, null);
+        if (!isTypeMode(mode)) return owner;
+        const type = hasDayPlanCounts(owner, day) ? owner : setPlanLink(owner, day, null);
+        return updateTypeBalance(data, id, type, before);
+    }
+
+    function collectPlanCredits(credits, page, data) {
+        for (const [id, type] of Object.entries(data.types)) {
+            const product = `${page}:${id}`;
+            for (const [ref, { completed, used }] of planAmounts(type)) {
+                const previous = credits.get(ref);
+                credits.set(ref, {
+                    product: !previous || previous.product === product ? product : null,
+                    count: (previous?.count ?? 0) + completed + used
+                });
+            }
+        }
+    }
+
+    function rebaseStock(type, before, draft, latest) {
+        const priorRules = new Map(before.stockSurplusPlans.map(plan => [plan.id, plan]));
+        const rules = new Map(latest.stockSurplusPlans.map(plan => [plan.id, plan]));
+        const changes = draft.stockSurplusPlans.filter(plan => {
+            const prior = priorRules.get(plan.id);
+            return !prior || plan.quantity !== prior.quantity || plan.previous !== prior.previous;
+        });
+        if (changes.length) {
+            const latestAmounts = planAmounts(latest);
+            const mergedAmounts = planAmounts(type);
+            for (const plan of changes) {
+                const prior = priorRules.get(plan.id);
+                const current = rules.get(plan.id);
+                const latestAmount = latestAmounts.get(plan.id);
+                if (current && (!prior || current.quantity !== prior.quantity || current.previous !== prior.previous
+                    || planSurplus(latestAmount, current.quantity) > current.previous)) continue;
+                if (prior && !current) continue;
+                if ((mergedAmounts.get(plan.id)?.completed ?? 0) > (latestAmount?.completed ?? 0)) {
+                    const previous = Math.max(plan.previous, planSurplus(latestAmount, plan.quantity));
+                    rules.set(plan.id, { ...plan, previous });
+                }
+            }
+        }
+        const merged = { ...type, stockSurplusPlans: normalizeSurplusPlans([...rules.values()]) };
+        const surplus = surplusStock(merged);
+        const latestSurplus = surplusStock(latest);
+        // A balance initialized by surplus must not overwrite a confirmed manual stock quantity.
+        const initialSurplus = surplusStock(before);
+        const automaticOpening = before.stockOffset === null && draft.stockOffset === stockUsedTotal(before) - initialSurplus
+            && surplusStock(draft) > initialSurplus;
+        if (automaticOpening) merged.stockOffset = latest.stockOffset;
+        if (merged.stockOffset === null && surplus > latestSurplus
+            && (automaticOpening || (before.stockOffset === null && draft.stockOffset === null && latest.stockOffset === null))) {
+            merged.stockOffset = stockUsedTotal(latest) - latestSurplus;
+        }
+        merged.stock = stockBalance(merged.stockOffset, stockUsedTotal(merged), surplus);
+        return merged;
+    }
+
+    function rebaseNewPlanLink(link, completed, used, latestCompleted = 0, latestUsed = 0) {
+        if (link && ((completed ?? 0) > latestCompleted || (used ?? 0) > latestUsed)) {
+            return makePlanLink(link.ref, Math.max(link.baseline, latestCompleted), Math.max(link.stockBaseline ?? 0, latestUsed));
+        }
+    }
+
+    function rebaseExtraEntries(base, local, remote, reapplyDraft) {
+        const merged = { ...remote };
+        for (const day of new Set([...Object.keys(base), ...Object.keys(local)])) {
+            const before = base[day] ?? {};
+            const draft = local[day] ?? {};
+            const latest = remote[day] ?? {};
+            const entries = { ...latest };
+            for (const id of new Set([...Object.keys(before), ...Object.keys(draft)])) {
+                // Removing the last value from a row must not erase another device's entry in its other column.
+                const { planLink: oldLink, ...oldCounts } = before[id] ?? {};
+                const { planLink: draftLink, ...draftCounts } = draft[id] ?? {};
+                const { planLink: latestLink, ...latestCounts } = latest[id] ?? {};
+                const entry = reapplyDraft(oldCounts, draftCounts, latestCounts);
+                if (!Object.keys(entry).length) {
+                    delete entries[id];
+                    continue;
+                }
+                if (latestLink !== undefined || draftLink !== undefined || oldLink !== undefined) {
+                    // Keep a confirmed association whole, even when another column is edited concurrently.
+                    entry.planLink = latestLink || (oldLink
+                        ? (!latest[id] && draftLink)
+                        : rebaseNewPlanLink(draftLink, entry.completed, entry.stockUsed, latestCounts.completed, latestCounts.stockUsed)) || false;
+                }
+                entries[id] = entry;
+            }
+            if (Object.keys(entries).length) merged[day] = entries;
+            else delete merged[day];
+        }
+        return merged;
+    }
+
+    function rebaseBoxDraft(base, local, remote, reapplyDraft) {
+        const merged = reapplyDraft(base, local, remote);
+        merged.extraEntries = rebaseExtraEntries(base.extraEntries, local.extraEntries, remote.extraEntries, reapplyDraft);
+        for (const [id, draft] of Object.entries(local.types)) {
+            const before = base.types[id];
+            const latest = remote.types[id];
+            let type = { ...merged.types[id], extraEntries: rebaseExtraEntries(before.extraEntries, draft.extraEntries, latest.extraEntries, reapplyDraft) };
+            const oldCompleted = recordCounts(before, 'completed', true);
+            const oldUsed = recordCounts(before, 'stockUsed', true);
+            const draftCompleted = recordCounts(draft, 'completed', true);
+            const draftUsed = recordCounts(draft, 'stockUsed', true);
+            const days = new Set([...Object.keys(oldCompleted), ...Object.keys(draftCompleted), ...Object.keys(oldUsed), ...Object.keys(draftUsed)]);
+            for (const day of days) {
+                const completed = dailyTotal(type, 'completed', day, true);
+                const used = dailyTotal(type, 'stockUsed', day, true);
+                const latestCompleted = dailyTotal(latest, 'completed', day, true);
+                const latestUsed = dailyTotal(latest, 'stockUsed', day, true);
+                const oldLink = before.planLinks?.[day];
+                const latestLink = latest.planLinks?.[day];
+                if (draftCompleted[day] === oldCompleted[day] && draftUsed[day] === oldUsed[day]) continue;
+                if (latestCompleted === oldCompleted[day] && latestUsed === oldUsed[day]
+                    && latestLink?.ref === oldLink?.ref && latestLink?.baseline === oldLink?.baseline
+                    && latestLink?.stockBaseline === oldLink?.stockBaseline) continue;
+
+                // A concurrent save may already have credited part of this total.
+                const draftLink = draft.planLinks?.[day];
+                let link = null;
+                if (completed !== undefined || used !== undefined) {
+                    link = latestLink ?? null;
+                    if (!link && !oldLink) {
+                        link = rebaseNewPlanLink(draftLink, completed, used, latestCompleted, latestUsed);
+                    }
+                }
+                type = setPlanLink(type, day, link);
+            }
+
+            merged.types[id] = rebaseStock(type, before, draft, latest);
+        }
+        return merged;
+    }
+
+    function mount(root, { database, path, page = 'saitai-box', sharedSync = global.SharedSync, planProgress, now = new Date(), isHoliday = () => false }) {
         const { title, typeNames } = PAGES[page];
         const typeIds = Object.keys(typeNames);
         const normalizePage = value => normalize(value, page);
@@ -98,7 +444,6 @@
         const doc = root.ownerDocument;
         root.replaceChildren(doc.getElementById('saitai-box-page-template').content.cloneNode(true));
         const $ = selector => root.querySelector(selector);
-        const heading = $('[data-saitai-title]');
         const pageSwitch = $('[data-saitai-page-switch]');
         const yearSelect = $('[data-saitai-year]');
         const monthSelect = $('[data-saitai-month]');
@@ -110,16 +455,13 @@
         const stockInput = $('[data-saitai-edit="stock"]');
         const summaryInputs = [unfinishedInput, stockInput];
         const status = $('[data-saitai-status]');
-        const logTitle = $('[data-saitai-log-title]');
-        const countHeading = $('[data-saitai-count-heading]');
-        const monthTotal = $('[data-saitai-month-total]');
+        const logStatus = $('[data-saitai-log-status]');
+        const logTable = $('table');
+        const countLabels = logTable.querySelectorAll('.saitai-box-count-label');
+        const monthTotals = logTable.querySelectorAll('[data-saitai-month-total]');
         const rows = $('tbody');
 
-        heading.id = `${page}-title`;
-        heading.textContent = title;
-        root.setAttribute('aria-labelledby', heading.id);
-        logTitle.id = `${page}-log-title`;
-        $('table').setAttribute('aria-labelledby', logTitle.id);
+        root.setAttribute('aria-label', title);
         unfinishedInput.id = `${page}-unfinished`;
         stockInput.id = `${page}-stock`;
         $('[data-saitai-total-label]').textContent = `${title}残数`;
@@ -128,19 +470,15 @@
         const otherPage = page === 'saitai-box' ? 'saitai-box-kiri' : 'saitai-box';
         pageSwitch.href = `index.html?view=${otherPage}`;
         pageSwitch.textContent = `${PAGES[otherPage].title}へ`;
-        pageSwitch.addEventListener('click', event => {
-            if (!onSwitchPage || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            onSwitchPage(otherPage);
-            doc.getElementById(`${otherPage}-title`)?.focus({ preventScroll: true });
-        });
+        pageSwitch.dataset.saitaiPageLink = otherPage;
 
         let data = normalizePage(sharedSync?.readLocalJson(snapshotKey, null).value);
         const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(now);
         let [year, month] = today.split('-').map(Number);
         let mode = 'completed';
         let typeId = typeIds[0];
-        let dailyInputs = [];
+        const dayRows = new Map();
+        const drafts = new Map();
         let message = '';
         let saved = false;
         let hasConfirmedData = false;
@@ -157,35 +495,86 @@
             if (input.defaultValue !== text) input.defaultValue = text;
         };
 
+        function dailyFields(records, day, label, entryId = '') {
+            return records.map((record, i) => {
+                const input = `<input type="number" inputmode="numeric" min="0" max="${MAX_COUNT}" step="1" data-saitai-edit="daily" data-saitai-daily-mode="${record}" data-date="${day}" data-saitai-entry="${entryId}" aria-label="${label} ${RECORD_LABELS[record]}" autocomplete="off" disabled>`;
+                if (i) return `<td>${input}</td>`;
+                const action = entryId
+                    ? `<button type="button" class="saitai-box-entry-action" data-saitai-remove-entry="${entryId}" data-date="${day}" title="記入枠を削除" disabled><span aria-hidden="true">×</span></button>`
+                    : `<button type="button" class="saitai-box-entry-action" data-saitai-add-day="${day}" aria-label="${label}の記入枠を追加" title="記入枠を追加" disabled><span aria-hidden="true">+</span></button>`;
+                const controls = record === 'completed' ? action + input : input + action;
+                return `<td><div class="saitai-box-entry-controls">${controls}</div></td>`;
+            }).join('');
+        }
+
+        function renderExtraRows(owner, records, editable) {
+            for (const [day, { row, button, label, extras }] of dayRows) {
+                button.disabled = !editable;
+                const ids = new Set([...Object.keys(owner.extraEntries[day] ?? {}), ...(drafts.get(day) ?? [])]);
+                for (const [id, extra] of extras) {
+                    if (extra.contains(doc.activeElement)) ids.add(id);
+                    if (ids.has(id)) continue;
+                    extra.remove();
+                    extras.delete(id);
+                }
+                let previous = row;
+                let number = 2;
+                for (const id of [...ids].sort()) {
+                    let extra = extras.get(id);
+                    if (!extra) {
+                        extra = doc.createElement('tr');
+                        extra.className = `${row.className} saitai-box-extra-row`;
+                        extra.innerHTML = `<td class="saitai-box-entry-number" aria-hidden="true"></td>${dailyFields(records, day, label, id)}`;
+                        extras.set(id, extra);
+                    }
+                    if (extra.previousElementSibling !== previous) previous.after(extra);
+                    setText(extra.firstElementChild, `${number}枠目`);
+                    const remove = extra.querySelector('[data-saitai-remove-entry]');
+                    remove.disabled = !editable;
+                    remove.setAttribute('aria-label', `${label} ${number}枠目を削除`);
+                    for (const input of extra.querySelectorAll('input')) {
+                        const name = `${label} ${number}枠目 ${RECORD_LABELS[input.dataset.saitaiDailyMode]}`;
+                        if (input.getAttribute('aria-label') !== name) input.setAttribute('aria-label', name);
+                    }
+                    previous = extra;
+                    number++;
+                }
+            }
+        }
+
         function renderValues(force = false) {
             const type = data.types[typeId];
-            setText(logTitle, hasConfirmedData && mode === 'completed' ? type.name : RECORDS[mode].title);
-            const countLabel = RECORDS[mode].label;
-            setText(countHeading, mode === 'completed' ? '' : countLabel);
-            countHeading.setAttribute('aria-label', countLabel);
+            const view = RECORD_VIEWS[mode];
+            logTable.setAttribute('aria-label', hasConfirmedData && mode === 'completed' ? type.name : view.title);
+            const stockOutOfRange = hasConfirmedData && mode === 'completed' && type.stock !== null && !isCount(type.stock);
             const text = message || (!sync ? '共有データに接続できません' : sync.isPaused() ? '保存を保留中' :
-                !hasConfirmedData ? '共有データを読み込み中' : sync.getPending() ? '保存中' : saved ? '保存済み' : '');
+                !hasConfirmedData ? '共有データを読み込み中' : stockOutOfRange ? '在庫数が範囲外です。在庫数や使用記録を確認してください'
+                    : sync.getPending() ? '保存中' : saved ? '保存済み' : '');
             setText(status, text);
-            status.classList.toggle('is-error', Boolean(message));
+            status.classList.toggle('is-error', Boolean(message || stockOutOfRange));
+            logStatus.hidden = !text;
             if (!hasConfirmedData) return;
 
             const editable = canEdit();
-            const counts = getCounts(data, mode, typeId);
             const unfinished = unfinishedTotal(data);
             setInput(unfinishedInput, unfinished, force);
             unfinishedInput.classList.toggle('is-negative', unfinished < 0);
             setText(stockLabel, `${type.name}在庫数`);
             setInput(stockInput, type.stock, force);
+            stockInput.classList.toggle('is-negative', stockOutOfRange);
             for (const input of summaryInputs) input.disabled = !editable;
 
-            let total = 0;
-            for (const input of dailyInputs) {
-                const count = counts[input.dataset.date];
+            const owner = mode === 'completed' ? type : data;
+            renderExtraRows(owner, view.records, editable);
+            const totals = Object.fromEntries(view.records.map(record => [record, 0]));
+            for (const input of rows.querySelectorAll('input')) {
+                const record = input.dataset.saitaiDailyMode;
+                const count = entryCount(owner, record, input.dataset.date, input.dataset.saitaiEntry);
                 setInput(input, count, force);
                 input.disabled = !editable;
-                total += count ?? 0;
+                totals[record] += count ?? 0;
             }
-            setText(monthTotal, total.toLocaleString('ja-JP'));
+            view.records.forEach((record, i) => setText(monthTotals[i], totals[record].toLocaleString('ja-JP')));
 
             for (const button of typeTabs.children) {
                 const name = data.types[button.dataset.saitaiType].name;
@@ -199,8 +588,11 @@
 
         function renderPage() {
             const showType = mode === 'completed';
+            const { records } = RECORD_VIEWS[mode];
+            logTable.dataset.saitaiRecordView = mode;
             typeTabs.hidden = !showType;
             stockSetting.hidden = !showType;
+            records.forEach((record, i) => setText(countLabels[i], RECORD_LABELS[record]));
             modeButtons.forEach(button => {
                 const active = button.dataset.saitaiMode === mode;
                 button.classList.toggle('active', active);
@@ -219,13 +611,26 @@
                 const weekend = weekday === 0 || isHoliday(date) ? 'weekend-sun' : weekday === 6 ? 'weekend-sat' : '';
                 const label = `${month}/${day} (${['日', '月', '火', '水', '木', '金', '土'][weekday]})`;
                 days.push(`<tr class="${weekend}${key === today ? ' saitai-box-today' : ''}">
-                    <td><time datetime="${key}"${key === today ? ' aria-current="date"' : ''}>${label}</time></td>
-                    <td><input type="number" inputmode="numeric" min="0" max="${MAX_COUNT}" step="1" data-saitai-edit="daily" data-date="${key}" aria-label="${label} ${RECORDS[mode].label}" autocomplete="off" disabled></td>
+                    <td class="saitai-box-date-cell">
+                        <time datetime="${key}"${key === today ? ' aria-current="date"' : ''}>${label}</time>
+                    </td>
+                    ${dailyFields(records, key, label)}
                 </tr>`);
             }
+            drafts.clear();
+            dayRows.clear();
             rows.innerHTML = days.join('');
-            dailyInputs = Array.from(rows.querySelectorAll('input'));
+            for (const row of rows.children) {
+                const time = row.querySelector('time');
+                dayRows.set(time.dateTime, { row, label: time.textContent, button: row.querySelector('[data-saitai-add-day]'), extras: new Map() });
+            }
             renderValues(true);
+        }
+
+        function saveData(next) {
+            if (next === data) return;
+            data = next;
+            sync.save(data);
         }
 
         function commitInput(input) {
@@ -240,12 +645,29 @@
                 message = '';
                 if (field === 'unfinished') next = setUnfinishedTotal(data, number);
                 else if (field === 'stock') next = setStock(data, typeId, number);
-                else if (field === 'daily') next = setDailyCount(data, mode, typeId, input.dataset.date, number);
+                else if (field === 'daily') {
+                    const record = input.dataset.saitaiDailyMode;
+                    const day = input.dataset.date;
+                    const entryId = input.dataset.saitaiEntry;
+                    const owner = recordOwner(data, record, typeId);
+                    const previous = entryCount(owner, record, day, entryId);
+                    if (record === 'stockUsed') message = stockUsageError(owner, previous, number);
+                    let ref = isTypeMode(record) ? entryPlanLink(owner, day, entryId)?.ref : undefined;
+                    if (!message && isTypeMode(record) && number > (previous ?? 0) && !ref) {
+                        ref = planProgress?.findPlan(page, typeId, data);
+                        if (ref === undefined && record === 'stockUsed') {
+                            message = '生産予定を確認できません。接続後に在庫使用数を入力してください';
+                            renderValues(true);
+                            return;
+                        }
+                        if (ref === undefined) message = '生産予定を確認できなかったため、完成数のみ記録します';
+                        else if (record === 'stockUsed' && ref === null) message = '同じ製品の未完了の予定がないため、在庫だけを減らします';
+                    }
+                    const planQuantity = record === 'completed' && ref ? planProgress?.targetFor(ref) : undefined;
+                    next = setDailyCount(data, record, typeId, day, number, ref, planQuantity, entryId);
+                }
             }
-            if (next !== data) {
-                data = next;
-                sync.save(data);
-            }
+            saveData(next);
             renderValues(true);
         }
 
@@ -285,6 +707,30 @@
             const button = event.target.closest('button');
             if (!button || button.disabled) return;
             flushEdit();
+            const removeId = button.dataset.saitaiRemoveEntry;
+            if (removeId && canEdit()) {
+                const date = button.dataset.date;
+                const record = RECORD_VIEWS[mode].records[0];
+                const owner = recordOwner(data, record, typeId);
+                const row = dayRows.get(date);
+                if (owner.extraEntries[date]?.[removeId] && !global.confirm(`${row.label}のこの枠の記録を削除しますか？\n残数・在庫・生産予定への反映も取り消します。`)) return;
+                const extra = row.extras.get(removeId);
+                extra.previousElementSibling.querySelector('button').focus({ preventScroll: true });
+                drafts.get(date)?.delete(removeId);
+                message = '';
+                saveData(removeDailyEntry(data, record, typeId, date, removeId));
+                renderValues();
+                return;
+            }
+            const day = button.dataset.saitaiAddDay;
+            if (day && canEdit()) {
+                const id = `entry-${Date.now()}-${global.crypto.randomUUID()}`;
+                if (!drafts.has(day)) drafts.set(day, new Set());
+                drafts.get(day).add(id);
+                renderValues();
+                dayRows.get(day).extras.get(id).querySelector('input').focus();
+                return;
+            }
             if (button.dataset.saitaiMode) mode = button.dataset.saitaiMode;
             else if (button.dataset.saitaiType) typeId = button.dataset.saitaiType;
             else if (button.dataset.saitaiMonthStep) {
@@ -309,6 +755,7 @@
                 viewSelector: `#${root.id} [data-saitai-edit]`,
                 pendingStorageKey: `${storageKey}_pending_sync`,
                 serverSnapshotStorageKey: snapshotKey,
+                rebase: (base, local, latest) => rebaseBoxDraft(base, local, latest, sharedSync.reapplyDraft),
                 getLocal: () => data,
                 setLocal: value => { data = value; },
                 onRemote: (_, meta) => {
@@ -322,7 +769,8 @@
         return { flushEdit };
     }
 
-    const api = { TYPE_IDS, PAGES, normalize, unfinishedTotal, setUnfinishedTotal, setStock, getCounts, setDailyCount, mount };
+    const api = { TYPE_IDS, PAGES, normalize, unfinishedTotal, setUnfinishedTotal, setStock, getCounts, setDailyCount,
+        removeDailyEntry, collectPlanCredits, rebaseBoxDraft, mount };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.SaitaiBox = api;
 })(globalThis);
