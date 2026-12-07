@@ -58,11 +58,15 @@
         return matches.length === 1 ? matches[0].product : null;
     }
 
+    function creditsForRow(id, row, credits) {
+        const credited = credits.get(planRef(id, row));
+        return credited?.product && (!row.selection || row.selection.product === credited.product) ? credited : null;
+    }
+
     function remainingForRow(id, row, credits) {
         if (!row.name || row.quantity === null) return null;
-        const credited = credits.get(planRef(id, row));
-        const count = credited?.product && (!row.selection || row.selection.product === credited.product) ? credited.count : 0;
-        return Math.max(0, row.quantity - count);
+        const credited = creditsForRow(id, row, credits);
+        return Math.max(0, row.quantity + (credited?.defects ?? 0) - (credited?.count ?? 0));
     }
 
     function findNextPlan(rows, product, catalog, credits) {
@@ -108,7 +112,13 @@
             });
         }
 
-        database.ref(path).on('value', snapshot => { rows = normalize(snapshot.val()); }, () => { rows = undefined; });
+        database.ref(path).on('value', snapshot => {
+            rows = normalize(snapshot.val());
+            publish();
+        }, () => {
+            rows = undefined;
+            publish();
+        });
         for (const { page, path: sourcePath } of sources) {
             database.ref(`${sourcePath}/types`).on('value', snapshot => {
                 received.set(page, box.normalize({ types: snapshot.val() }, page));
@@ -129,6 +139,22 @@
             findPlan(page, typeId, localData) {
                 if (!rows || !productsReady()) return undefined;
                 return findNextPlan(rows, `${page}:${typeId}`, catalog, collectCredits(page, localData));
+            },
+            finishedDefectTargets(page, localData) {
+                if (!rows || !productsReady()) return undefined;
+                const currentCredits = collectCredits(page, localData);
+                return ROW_IDS.flatMap((id, i) => {
+                    const row = rows[id];
+                    if (!row.name || !(row.quantity > 0)) return [];
+                    const ref = planRef(id, row);
+                    const product = productForRow(row, catalog, currentCredits.get(ref));
+                    if (!product?.startsWith(`${page}:`)) return [];
+                    return [{
+                        ref,
+                        typeId: product.slice(page.length + 1),
+                        label: `${i + 1}行目：${row.name}（${row.quantity.toLocaleString('ja-JP')}個）`
+                    }];
+                });
             },
             targetFor(ref) {
                 if (!rows) return undefined;
@@ -182,16 +208,21 @@
                     </span>
                 </div>
                 <div class="saitai-plan-count">
-                    <input class="saitai-plan-quantity" type="number" data-saitai-plan-field="quantity" aria-label="${number}行目の生産数" aria-describedby="${root.id}-${id}-remaining" inputmode="numeric" min="0" max="${MAX_QUANTITY}" step="1" autocomplete="off" disabled>
-                    <output class="saitai-plan-remaining" id="${root.id}-${id}-remaining" hidden></output>
+                    <input class="saitai-plan-quantity" type="number" data-saitai-plan-field="quantity" aria-label="${number}行目の生産数" aria-describedby="${root.id}-${id}-progress" inputmode="numeric" min="0" max="${MAX_QUANTITY}" step="1" autocomplete="off" disabled>
                 </div>
                 <button type="button" data-saitai-plan-action="slash" aria-label="${number}行目の製品名に斜線" title="製品名に斜線" aria-pressed="false" disabled>／</button>
-                <button type="button" data-saitai-plan-action="clear" aria-label="${number}行目の製品名と生産数を消す" title="製品名と生産数を消す" disabled>×</button>`;
+                <button type="button" data-saitai-plan-action="clear" aria-label="${number}行目の製品名と生産数を消す" title="製品名と生産数を消す" disabled>×</button>
+                <output class="saitai-plan-progress" id="${root.id}-${id}-progress" hidden>
+                    <span data-saitai-plan-required hidden></span>
+                    <span class="saitai-plan-remaining">残り <span class="saitai-plan-remaining-value"></span></span>
+                </output>`;
             controls.set(id, {
                 row,
                 name: row.querySelector('[data-saitai-plan-field="name"]'),
                 quantity: row.querySelector('[data-saitai-plan-field="quantity"]'),
-                remaining: row.querySelector('output'),
+                required: row.querySelector('[data-saitai-plan-required]'),
+                remaining: row.querySelector('.saitai-plan-remaining-value'),
+                progress: row.querySelector('output'),
                 slash: row.querySelector('[data-saitai-plan-action="slash"]'),
                 clear: row.querySelector('[data-saitai-plan-action="clear"]')
             });
@@ -214,15 +245,19 @@
         }
 
         function renderActions(id, editable) {
-            const { row, name, quantity, remaining, slash, clear } = controls.get(id);
+            const { row, name, quantity, required, remaining, progress, slash, clear } = controls.get(id);
             const currentName = cleanName(name.value);
             const record = data[id];
             const balance = progressReady && currentName && currentName === record.name ? remainingForRow(id, record, credits) : null;
             const completed = balance === 0 && record.quantity > 0;
             const crossed = completed || Boolean(currentName && record.crossedName === currentName);
-            const remainingText = balance === null ? '' : `残り ${balance.toLocaleString('ja-JP')}`;
+            const defects = balance === null ? 0 : creditsForRow(id, record, credits)?.defects ?? 0;
+            const requiredText = defects ? `必要数 ${(record.quantity + defects).toLocaleString('ja-JP')}（完成品不良 +${defects.toLocaleString('ja-JP')}）` : '';
+            if (required.textContent !== requiredText) required.textContent = requiredText;
+            required.hidden = !defects;
+            const remainingText = balance === null ? '' : balance.toLocaleString('ja-JP');
             if (remaining.textContent !== remainingText) remaining.textContent = remainingText;
-            remaining.hidden = balance === null;
+            progress.hidden = balance === null;
             row.classList.toggle('is-crossed', crossed);
             slash.setAttribute('aria-pressed', String(crossed));
             slash.disabled = !editable || !currentName || completed;

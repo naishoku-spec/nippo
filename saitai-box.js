@@ -54,6 +54,13 @@
         }
     }
 
+    const isFinishedDefect = entry => isDateKey(entry?.day) && isPlanRef(entry?.ref) && isCount(entry?.count) && entry.count > 0;
+
+    function normalizeFinishedDefects(value) {
+        return Object.fromEntries(Object.entries(value ?? {}).filter(([id, entry]) => isEntryId(id) && isFinishedDefect(entry))
+            .map(([id, { day, ref, count }]) => [id, { day, ref, count }]));
+    }
+
     function normalizeExtraEntries(value, records) {
         const days = {};
         for (const [day, entries] of Object.entries(value ?? {})) {
@@ -111,11 +118,14 @@
 
     function planAmounts(type) {
         const totals = new Map();
+        const amountFor = ref => {
+            if (!totals.has(ref)) totals.set(ref, { completed: 0, used: 0, defects: 0 });
+            return totals.get(ref);
+        };
         const add = ({ ref, baseline, stockBaseline = 0 }, completed = 0, used = 0) => {
-            const amount = totals.get(ref) ?? { completed: 0, used: 0 };
+            const amount = amountFor(ref);
             amount.completed += Math.max(0, completed - baseline);
             amount.used += Math.max(0, used - stockBaseline);
-            totals.set(ref, amount);
         };
         for (const [day, link] of Object.entries(type.planLinks ?? {})) {
             add(link, dailyTotal(type, 'completed', day, true), dailyTotal(type, 'stockUsed', day, true));
@@ -125,11 +135,12 @@
                 if (entry.planLink) add(entry.planLink, entry.completed, entry.stockUsed);
             }
         }
+        for (const { ref, count } of Object.values(type.finishedDefects)) amountFor(ref).defects += count;
         return totals;
     }
 
     function planSurplus(amount, quantity) {
-        return amount ? Math.max(0, amount.completed - Math.max(0, quantity - amount.used)) : 0;
+        return amount ? Math.max(0, amount.completed - Math.max(0, quantity + amount.defects - amount.used)) : 0;
     }
 
     function surplusStock(type) {
@@ -157,6 +168,7 @@
             completed: normalizeCounts(type?.completed),
             stockUsed: normalizeCounts(type?.stockUsed),
             extraEntries: normalizeExtraEntries(type?.extraEntries, RECORD_VIEWS.completed.records),
+            finishedDefects: normalizeFinishedDefects(type?.finishedDefects),
             stockSurplusPlans: normalizeSurplusPlans(type?.stockSurplusPlans)
         };
         const planLinks = {};
@@ -305,14 +317,32 @@
         return updateTypeBalance(data, id, type, before);
     }
 
+    function setFinishedDefect(data, typeId, entryId, entry) {
+        if (!isEntryId(entryId) || !Object.hasOwn(data.types, typeId)) return data;
+        const before = data.types[typeId];
+        const previous = before.finishedDefects[entryId];
+        const finishedDefects = { ...before.finishedDefects };
+        if (entry === null) {
+            if (!previous) return data;
+            delete finishedDefects[entryId];
+        } else {
+            if (!isFinishedDefect(entry) || (previous && (entry.ref !== previous.ref || entry.day !== previous.day || entry.count === previous.count))) return data;
+            const { day, ref, count } = entry;
+            finishedDefects[entryId] = { day, ref, count };
+        }
+        return updateTypeBalance(data, typeId, { ...before, finishedDefects }, before);
+    }
+
     function collectPlanCredits(credits, page, data) {
         for (const [id, type] of Object.entries(data.types)) {
             const product = `${page}:${id}`;
-            for (const [ref, { completed, used }] of planAmounts(type)) {
+            for (const [ref, { completed, used, defects }] of planAmounts(type)) {
                 const previous = credits.get(ref);
+                const loss = (previous?.defects ?? 0) + defects;
                 credits.set(ref, {
                     product: !previous || previous.product === product ? product : null,
-                    count: (previous?.count ?? 0) + completed + used
+                    count: (previous?.count ?? 0) + completed + used,
+                    ...(loss ? { defects: loss } : {})
                 });
             }
         }
@@ -435,6 +465,143 @@
         return merged;
     }
 
+    function mountFinishedDefects(panel, { page, today, planProgress, state, save, setInput }) {
+        const doc = panel.ownerDocument;
+        const form = panel.querySelector('[data-saitai-finished-form]');
+        const planSelect = panel.querySelector('[data-saitai-finished-plan]');
+        const dateInput = panel.querySelector('[data-saitai-finished-date]');
+        const countInput = panel.querySelector('[data-saitai-finished-new-count]');
+        const status = panel.querySelector('[data-saitai-finished-status]');
+        const list = panel.querySelector('[data-saitai-finished-records]');
+        const submit = form.querySelector('button');
+        const visible = new Map();
+        let optionsKey = '';
+        countInput.max = MAX_COUNT;
+
+        function showStatus(text, error = false) {
+            status.textContent = text;
+            status.hidden = !text;
+            status.classList.toggle('is-error', error);
+        }
+
+        function render(force = false) {
+            if (panel.hidden) return;
+            const { data, year, month, editable } = state();
+            const targets = planProgress?.finishedDefectTargets?.(page, data);
+            const key = JSON.stringify(targets ?? null);
+            if (key !== optionsKey) {
+                optionsKey = key;
+                const selected = planSelect.value;
+                const placeholder = targets?.length ? '選択してください' : targets ? '対象の生産予定がありません' : '生産予定を確認できません';
+                planSelect.replaceChildren(new global.Option(placeholder, ''),
+                    ...(targets ?? []).map(({ label, ref }) => new global.Option(label, ref)));
+                if (targets?.some(({ ref }) => ref === selected)) planSelect.value = selected;
+            }
+            planSelect.disabled = submit.disabled = !editable || !targets?.length;
+            dateInput.disabled = countInput.disabled = !editable;
+            dateInput.min = dateKey(year, month, 1);
+            dateInput.max = dateKey(year, month, daysInMonth(year, month));
+            const prefix = dateInput.min.slice(0, 7);
+            if (!dateInput.value.startsWith(prefix)) dateInput.value = today.startsWith(prefix) ? today : dateInput.min;
+
+            const entries = Object.entries(data.types).flatMap(([typeId, type]) =>
+                Object.entries(type.finishedDefects).filter(([, entry]) => entry.day.startsWith(prefix))
+                    .map(([id, entry]) => ({ ...entry, id, typeId, name: type.name })));
+            entries.sort((a, b) => b.day.localeCompare(a.day) || b.id.localeCompare(a.id));
+            const keys = new Set(entries.map(entry => `${entry.typeId}:${entry.id}`));
+            for (const [id, row] of visible) {
+                if (!keys.has(id)) {
+                    row.remove();
+                    visible.delete(id);
+                }
+            }
+            let previous;
+            for (const entry of entries) {
+                const id = `${entry.typeId}:${entry.id}`;
+                let row = visible.get(id);
+                if (!row) {
+                    row = doc.createElement('div');
+                    row.className = 'saitai-box-finished-row';
+                    row.dataset.type = entry.typeId;
+                    row.dataset.entry = entry.id;
+                    row.setAttribute('role', 'listitem');
+                    row.innerHTML = `<time></time><span></span>
+                        <input type="number" inputmode="numeric" min="1" max="${MAX_COUNT}" step="1" data-saitai-finished-count required>
+                        <button type="button" class="saitai-box-entry-action" title="記録を削除">×</button>`;
+                    visible.set(id, row);
+                }
+                if (previous && row.previousElementSibling !== previous) previous.after(row);
+                else if (!previous && list.firstElementChild !== row) list.prepend(row);
+                previous = row;
+                const [date, product, count, remove] = row.children;
+                const [, number, name] = /^row-(\d+):[^:]*:(.*)$/s.exec(entry.ref) ?? [];
+                const label = number ? `${number}行目：${name}` : entry.name;
+                date.dateTime = date.textContent = entry.day;
+                product.textContent = label;
+                count.setAttribute('aria-label', `${entry.day} ${label}の完成品不良数`);
+                remove.setAttribute('aria-label', `${entry.day} ${label}の完成品不良を削除`);
+                count.disabled = remove.disabled = !editable;
+                setInput(count, entry.count, force);
+            }
+            list.hidden = !entries.length;
+        }
+
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            const { data, editable } = state();
+            if (!editable || !form.reportValidity()) return;
+            const target = planProgress?.finishedDefectTargets?.(page, data)?.find(({ ref }) => ref === planSelect.value);
+            if (!target) {
+                showStatus('対象の生産予定を選び直してください', true);
+                render();
+                return;
+            }
+            const entry = { day: dateInput.value, ref: target.ref, count: Number(countInput.value) };
+            const next = setFinishedDefect(data, target.typeId, `entry-${Date.now()}-${global.crypto.randomUUID()}`, entry);
+            if (next === data) {
+                showStatus('日付と不良数を確認してください', true);
+                return;
+            }
+            countInput.value = '';
+            showStatus('');
+            save(next);
+        });
+        function commitCount(count) {
+            const { data, editable } = state();
+            if (!editable || !count.matches('[data-saitai-finished-count]')) return;
+            if (count.value === count.defaultValue && !count.validity.badInput) return;
+            const { type, entry } = count.parentElement.dataset;
+            const record = data.types[type]?.finishedDefects?.[entry];
+            if (!record) return;
+            if (!count.validity.valid) {
+                showStatus('不良数は1以上の整数を入力してください', true);
+                setInput(count, record.count, true);
+                return;
+            }
+            showStatus('');
+            save(setFinishedDefect(data, type, entry, { ...record, count: Number(count.value) }));
+        }
+        list.addEventListener('change', event => commitCount(event.target));
+        list.addEventListener('focusout', event => commitCount(event.target));
+        list.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' || event.isComposing || !event.target.matches('[data-saitai-finished-count]')) return;
+            event.preventDefault();
+            commitCount(event.target);
+            event.target.blur();
+        });
+        list.addEventListener('click', event => {
+            const button = event.target.closest('button');
+            const { data, editable } = state();
+            if (!button || !editable) return;
+            const { type, entry } = button.parentElement.dataset;
+            if (!data.types[type]?.finishedDefects?.[entry] || !global.confirm('この完成品不良の記録を削除しますか？')) return;
+            showStatus('');
+            save(setFinishedDefect(data, type, entry, null));
+        });
+        planProgress?.subscribe?.(() => render());
+        return { render };
+    }
+
     function mount(root, { database, path, page = 'saitai-box', sharedSync = global.SharedSync, planProgress, now = new Date(), isHoliday = () => false }) {
         const { title, typeNames } = PAGES[page];
         const typeIds = Object.keys(typeNames);
@@ -455,6 +622,7 @@
         const stockInput = $('[data-saitai-edit="stock"]');
         const summaryInputs = [unfinishedInput, stockInput];
         const status = $('[data-saitai-status]');
+        const finishedDefectPanel = $('[data-saitai-finished-defects]');
         const logStatus = $('[data-saitai-log-status]');
         const logTable = $('table');
         const countLabels = logTable.querySelectorAll('.saitai-box-count-label');
@@ -494,6 +662,14 @@
             if (input.value !== text || input.validity.badInput) input.value = text;
             if (input.defaultValue !== text) input.defaultValue = text;
         };
+        const finishedDefects = mountFinishedDefects(finishedDefectPanel, {
+            page, today, planProgress, setInput,
+            state: () => ({ data, year, month, editable: canEdit() }),
+            save: next => {
+                saveData(next);
+                renderValues(true);
+            }
+        });
 
         function dailyFields(records, day, label, entryId = '') {
             return records.map((record, i) => {
@@ -502,8 +678,7 @@
                 const action = entryId
                     ? `<button type="button" class="saitai-box-entry-action" data-saitai-remove-entry="${entryId}" data-date="${day}" title="記入枠を削除" disabled><span aria-hidden="true">×</span></button>`
                     : `<button type="button" class="saitai-box-entry-action" data-saitai-add-day="${day}" aria-label="${label}の記入枠を追加" title="記入枠を追加" disabled><span aria-hidden="true">+</span></button>`;
-                const controls = record === 'completed' ? action + input : input + action;
-                return `<td><div class="saitai-box-entry-controls">${controls}</div></td>`;
+                return `<td><div class="saitai-box-entry-controls">${action}${input}</div></td>`;
             }).join('');
         }
 
@@ -556,6 +731,7 @@
             if (!hasConfirmedData) return;
 
             const editable = canEdit();
+            finishedDefects.render(force);
             const unfinished = unfinishedTotal(data);
             setInput(unfinishedInput, unfinished, force);
             unfinishedInput.classList.toggle('is-negative', unfinished < 0);
@@ -589,7 +765,7 @@
         function renderPage() {
             const showType = mode === 'completed';
             const { records } = RECORD_VIEWS[mode];
-            logTable.dataset.saitaiRecordView = mode;
+            finishedDefectPanel.hidden = showType;
             typeTabs.hidden = !showType;
             stockSetting.hidden = !showType;
             records.forEach((record, i) => setText(countLabels[i], RECORD_LABELS[record]));
@@ -770,7 +946,7 @@
     }
 
     const api = { TYPE_IDS, PAGES, normalize, unfinishedTotal, setUnfinishedTotal, setStock, getCounts, setDailyCount,
-        removeDailyEntry, collectPlanCredits, rebaseBoxDraft, mount };
+        removeDailyEntry, setFinishedDefect, collectPlanCredits, rebaseBoxDraft, mount };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.SaitaiBox = api;
 })(globalThis);

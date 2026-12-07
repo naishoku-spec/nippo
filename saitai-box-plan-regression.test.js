@@ -96,6 +96,7 @@ test('the completion link uses confirmed plan and product records, including the
     callbacks.get('fixture/plan')({ val: () => rows });
     callbacks.get('fixture/regular/types')({ val: () => data.types });
     assert.equal(link.findPlan(regular, type, data), undefined);
+    assert.equal(link.finishedDefectTargets(regular, data), undefined);
     callbacks.get('fixture/kiri/types')({ val: () => null });
     await Promise.resolve();
     assert.equal(updates.at(-1).ready, true);
@@ -108,6 +109,8 @@ test('the completion link uses confirmed plan and product records, including the
     assert.equal(link.targetFor(second), 300);
     assert.equal(link.targetFor('removed-batch'), undefined);
     assert.equal(link.findPlan(regular, type, completed), second);
+    assert.deepEqual(link.finishedDefectTargets(regular, completed).map(target => [target.ref, target.typeId]), [[first, type], [second, type]]);
+    assert.deepEqual(link.finishedDefectTargets(kiri, box.normalize(null, kiri)), []);
     callbacks.get('fixture/regular/types')({ val: () => completed.types });
     await Promise.resolve();
     assert.equal(updates.at(-1).credits.get(first).count, 650);
@@ -115,6 +118,54 @@ test('the completion link uses confirmed plan and product records, including the
     assert.equal(link.findPlan(regular, type, data), undefined);
     await Promise.resolve();
     assert.equal(updates.at(-1).failed, true);
+    assert.equal(link.finishedDefectTargets(regular, completed), undefined);
+});
+
+test('finished defects reopen only the selected batch and do not count unfinished boxes twice', () => {
+    const selection = { name: 'Box A', product };
+    const rows = normalize({
+        'row-1': { name: selection.name, selection, quantity: 1000 },
+        'row-2': { name: selection.name, selection, quantity: 150 }
+    });
+    const first = planRef('row-1', rows['row-1']);
+    const next = planRef('row-2', rows['row-2']);
+    const find = data => findNextPlan(rows, product, [], creditsOf(data));
+    const base = box.setStock(box.setUnfinishedTotal(box.normalize(null), 2000), type, 50);
+    const full = box.setDailyCount(base, 'completed', type, day, 1000, first, 1000);
+    assert.equal(find(full), next);
+    const loss = { day, ref: first, count: 10 };
+    const reopened = box.setFinishedDefect(full, type, 'entry-defect', loss);
+    assert.equal(find(reopened), first);
+    assert.equal(remainingForRow('row-1', rows['row-1'], creditsOf(reopened)), 10);
+    assert.equal(remainingForRow('row-2', rows['row-2'], creditsOf(reopened)), 150);
+    assert.equal(box.unfinishedTotal(reopened), 1000);
+    assert.equal(reopened.types[type].stock, 50);
+    assert.deepEqual(box.getCounts(reopened, 'completed', type), { [day]: 1000 });
+    assert.deepEqual(box.getCounts(reopened, 'defects'), {});
+    assert.deepEqual(box.normalize(reopened), reopened);
+    assert.strictEqual(box.setFinishedDefect(reopened, type, 'entry-defect', { ...loss, ref: next }), reopened);
+    const corrected = box.setFinishedDefect(reopened, type, 'entry-defect', { ...loss, count: 4 });
+    assert.equal(remainingForRow('row-1', rows['row-1'], creditsOf(corrected)), 4);
+    assert.deepEqual(box.setFinishedDefect(corrected, type, 'entry-defect', null), full);
+    const replacement = box.setDailyCount(reopened, 'completed', type, day, 10, find(reopened), 1000, 'entry-replacement');
+    assert.equal(find(replacement), next);
+    assert.equal(box.unfinishedTotal(replacement), 990);
+});
+
+test('finished defects reduce automatically credited surplus without changing the recorded completion', () => {
+    const rows = normalize({ 'row-1': { name: 'Box A', quantity: 600 } });
+    const ref = planRef('row-1', rows['row-1']);
+    const full = box.setDailyCount(box.normalize(null), 'completed', type, day, 658, ref, 600);
+    assert.equal(full.types[type].stock, 58);
+    const record = { day, ref, count: 60 };
+    const loss = box.setFinishedDefect(full, type, 'entry-defect', record);
+    assert.equal(loss.types[type].stock, 0);
+    assert.equal(remainingForRow('row-1', rows['row-1'], creditsOf(loss)), 2);
+    assert.equal(box.unfinishedTotal(loss), box.unfinishedTotal(full));
+    const corrected = box.setFinishedDefect(loss, type, 'entry-defect', { ...record, count: 10 });
+    assert.equal(corrected.types[type].stock, 48);
+    assert.equal(remainingForRow('row-1', rows['row-1'], creditsOf(corrected)), 0);
+    assert.deepEqual(box.setFinishedDefect(corrected, type, 'entry-defect', null), full);
 });
 
 test('actuals reduce the first open plan up to zero and same-day overages never spill into another row', () => {

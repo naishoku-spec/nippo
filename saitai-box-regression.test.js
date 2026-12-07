@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const { TYPE_IDS, normalize, setDailyCount, getCounts, setUnfinishedTotal, unfinishedTotal, setStock,
-    removeDailyEntry, collectPlanCredits, rebaseBoxDraft } = require('./saitai-box');
+    removeDailyEntry, setFinishedDefect, collectPlanCredits, rebaseBoxDraft } = require('./saitai-box');
 
 const day = '2026-12-04';
 const type = TYPE_IDS[0];
@@ -392,4 +392,19 @@ test('refresh preserves the confirmed extra-slot plan and reverts only deleted c
     });
     assert.equal(afterDelete.types[type].stock, 75);
     assert.deepEqual(getCounts(afterDelete, 'completed', type), {});
+});
+
+test('concurrent finished-defect records merge without changing existing production records', () => {
+    const base = setDailyCount(normalize(null), 'completed', type, day, 100, 'batch-A', 100);
+    const entry = { ref: 'batch-A', day, count: 3 };
+    const local = setFinishedDefect(base, type, 'entry-a', entry);
+    const remote = setFinishedDefect(base, type, 'entry-b', { ...entry, count: 4 });
+    const merged = normalize(rebaseBoxDraft(base, local, remote, readDraftReapply()));
+    assert.deepEqual(merged.types[type].finishedDefects, { 'entry-a': entry, 'entry-b': { ...entry, count: 4 } });
+    const credits = new Map();
+    collectPlanCredits(credits, 'saitai-box', merged);
+    assert.equal(credits.get('batch-A').defects, 7);
+    assert.equal(unfinishedTotal(merged), unfinishedTotal(base));
+    assert.strictEqual(setFinishedDefect(merged, type, 'entry-c', { ...entry, count: 0 }), merged);
+    assert.strictEqual(setFinishedDefect(merged, type, 'entry-c', { ...entry, day: '2026-02-31' }), merged);
 });

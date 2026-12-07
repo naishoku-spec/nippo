@@ -245,20 +245,91 @@
     text-align: end;
 }
 
+.saitai-box-finished-defects {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+}
+
+.saitai-box-finished-heading {
+    min-height: 44px;
+    margin: 0;
+    padding: 0.65rem 0.9rem;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.saitai-box-finished-form,
+.saitai-box-finished-row {
+    display: grid;
+    align-items: end;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 11rem) minmax(0, 7rem) auto;
+    gap: 0.65rem;
+    padding: 0.7rem 0.9rem;
+    border-top: 1px solid var(--border);
+}
+
+.saitai-box-finished-form label {
+    display: grid;
+    min-width: 0;
+    gap: 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.saitai-box-finished-form :is(input, select),
+.saitai-box-finished-row input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+}
+
+.saitai-box-finished-form button {
+    min-height: 44px;
+    padding: 0.4rem 1rem;
+    border: 1px solid var(--primary);
+    border-radius: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.saitai-box-finished-form button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.saitai-box-finished-row {
+    grid-template-columns: max-content minmax(0, 1fr) minmax(0, 7rem) 36px;
+    align-items: center;
+    font-size: 0.85rem;
+}
+
+.saitai-box-finished-row span {
+    overflow-wrap: anywhere;
+}
+
+.saitai-box-finished-row button {
+    --saitai-box-entry-size: 36px;
+    color: var(--danger);
+}
+
+.saitai-box-finished-status {
+    padding: 0 0.9rem 0.65rem;
+}
+
 .saitai-box-table {
     --saitai-box-count-width: 12rem;
     --saitai-box-cell-inset: 1rem;
     --saitai-box-entry-size: 36px;
     --saitai-box-entry-gap: 0.5rem;
     --saitai-box-entry-space: calc(var(--saitai-box-entry-size) + var(--saitai-box-entry-gap));
-    --saitai-box-entry-end-space: var(--saitai-box-entry-space);
     width: 100%;
     table-layout: fixed;
     border-collapse: collapse;
-}
-
-.saitai-box-table[data-saitai-record-view="completed"] {
-    --saitai-box-entry-end-space: 0px;
 }
 
 .saitai-box-table th,
@@ -275,15 +346,11 @@
 
 .saitai-box-entry-controls {
     display: inline-grid;
-    grid-template-columns: minmax(0, 1fr) var(--saitai-box-entry-size);
+    grid-template-columns: var(--saitai-box-entry-size) minmax(0, 1fr);
     align-items: center;
     gap: var(--saitai-box-entry-gap);
     width: min(100%, calc(var(--saitai-box-count-width) + var(--saitai-box-entry-space)));
     vertical-align: middle;
-}
-
-.saitai-box-table[data-saitai-record-view="completed"] .saitai-box-entry-controls {
-    grid-template-columns: var(--saitai-box-entry-size) minmax(0, 1fr);
 }
 
 .saitai-box-entry-action {
@@ -358,11 +425,6 @@
 
 .saitai-box-table th:nth-child(2) .saitai-box-count-label {
     width: min(calc(100% - var(--saitai-box-entry-space)), var(--saitai-box-count-width));
-    margin-inline-end: var(--saitai-box-entry-end-space);
-}
-
-.saitai-box-table tfoot td:nth-child(2) {
-    padding-inline-end: calc(var(--saitai-box-cell-inset) + var(--saitai-box-entry-end-space));
 }
 
 .saitai-box-today {
@@ -426,14 +488,23 @@
     width: 100%;
 }
 
-.saitai-plan-remaining {
-    display: block;
-    padding: 0.25rem 0.375rem 0;
+.saitai-plan-progress {
+    grid-column: 2 / 4;
     color: var(--text-muted);
     text-align: end;
     font-size: 0.75rem;
     font-weight: 700;
     overflow-wrap: anywhere;
+}
+
+.saitai-plan-remaining {
+    display: inline-block;
+    margin-inline-start: 0.5rem;
+}
+
+.saitai-plan-remaining-value {
+    text-decoration: underline var(--danger) 2px;
+    text-underline-offset: 0.2em;
 }
 
 .saitai-plan-product {
@@ -592,6 +663,37 @@
 }
 
 @media (max-width: 640px) {
+    .saitai-box-finished-form {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .saitai-box-finished-form label:nth-child(-n+2) {
+        grid-column: 1 / -1;
+    }
+
+    .saitai-box-finished-form button {
+        grid-column: 2;
+    }
+
+    .saitai-box-finished-row {
+        grid-template-columns: minmax(0, 1fr) minmax(4rem, 5.5rem) 36px;
+        gap: 0.25rem 0.5rem;
+    }
+
+    .saitai-box-finished-row :is(time, span) {
+        grid-column: 1;
+    }
+
+    .saitai-box-finished-row input {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+    }
+
+    .saitai-box-finished-row button {
+        grid-column: 3;
+        grid-row: 1 / span 2;
+    }
+
     .saitai-plan-columns,
     .saitai-plan-row {
         grid-template-columns: 1.4rem minmax(0, 1fr) repeat(2, 44px);
@@ -601,6 +703,10 @@
 
     .saitai-plan-product {
         grid-column: 2 / -1;
+    }
+
+    .saitai-plan-progress {
+        grid-column: 1 / -1;
     }
 
     .saitai-plan-columns span:not(:last-child) {
