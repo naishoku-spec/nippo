@@ -3,22 +3,22 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="app-build-number" content="2026120716">
+    <meta name="app-build-number" content="2026120804">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="app-build-id" content="20261207-release-2026120716">
+    <meta name="app-build-id" content="20261208-release-2026120804">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>2階製造 - 記録ツール</title>
-    <script src="local-entry.js?v=20261207-release-2026120716"></script>
+    <script src="local-entry.js?v=20261208-release-2026120804"></script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261207-release-2026120716">
-    <link rel="stylesheet" href="shift-preview.css?v=20261207-release-2026120716">
-    <link rel="stylesheet" href="shift-hours.css?v=20261207-release-2026120716">
-    <link rel="stylesheet" href="saitai-box.css?v=20261207-release-2026120716">
+    <link rel="stylesheet" href="style.css?v=20261208-release-2026120804">
+    <link rel="stylesheet" href="shift-preview.css?v=20261208-release-2026120804">
+    <link rel="stylesheet" href="shift-hours.css?v=20261208-release-2026120804">
+    <link rel="stylesheet" href="saitai-box.css?v=20261208-release-2026120804">
     <script>
         (function () {
             var initialView = new URLSearchParams(window.location.search).get('view');
@@ -37,12 +37,12 @@
     <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/ja.js"></script>
 
     <!-- Firebase SDK -->
-    <script src="firebase-storage.js?v=20261207-release-2026120716"></script>
+    <script src="firebase-storage.js?v=20261208-release-2026120804"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
-    <script src="shared-sync.js?v=20261207-release-2026120716"></script>
-    <script src="shift-rotation.js?v=20261207-release-2026120716"></script>
-    <script src="shift-hours.js?v=20261207-release-2026120716"></script>
+    <script src="shared-sync.js?v=20261208-release-2026120804"></script>
+    <script src="shift-rotation.js?v=20261208-release-2026120804"></script>
+    <script src="shift-hours.js?v=20261208-release-2026120804"></script>
 </head>
 
 <body>
@@ -720,15 +720,9 @@
                     </div>
                 </div>
 
-                <div class="saitai-box-toolbar">
-                    <div class="view-toggle saitai-box-modes" role="group" aria-label="記録の種類">
-                        <button type="button" class="toggle-btn active" data-saitai-mode="completed" aria-pressed="true">完成数</button>
-                        <button type="button" class="toggle-btn" data-saitai-mode="adjustments" aria-pressed="false">不良・削り直し</button>
-                    </div>
-                    <div class="saitai-box-page-links" role="group" aria-label="臍帯箱ページの切り替え">
-                        <a class="saitai-box-page-switch" data-saitai-page-switch></a>
-                        <a class="saitai-box-page-switch" href="index.html?view=saitai-box-plan" data-saitai-page-link="saitai-box-plan">生産予定</a>
-                    </div>
+                <div class="saitai-box-page-links" role="group" aria-label="臍帯箱ページの切り替え">
+                    <a class="saitai-box-page-switch" data-saitai-page-switch></a>
+                    <a class="saitai-box-page-switch" href="index.html?view=saitai-box-plan" data-saitai-page-link="saitai-box-plan">生産予定</a>
                 </div>
 
                 <div class="saitai-box-types" data-saitai-types role="group" aria-label="臍帯箱の種類" aria-busy="true"></div>
@@ -738,46 +732,20 @@
                         <span data-saitai-total-label></span>
                         <input type="number" inputmode="numeric" min="0" step="1" data-saitai-edit="unfinished" autocomplete="off" disabled>
                     </label>
-                    <label class="saitai-box-editor" data-saitai-type-setting>
+                    <label class="saitai-box-editor">
                         <span data-saitai-stock-label>在庫数</span>
                         <input type="number" inputmode="numeric" min="0" step="1" data-saitai-edit="stock" autocomplete="off" disabled>
                     </label>
                 </div>
 
-                <section class="saitai-box-finished-defects" data-saitai-finished-defects aria-label="完成品不良" hidden>
-                    <h3 class="saitai-box-finished-heading">完成品不良</h3>
-                    <form class="saitai-box-finished-form" data-saitai-finished-form>
-                        <label>生産予定
-                            <select data-saitai-finished-plan required disabled></select>
-                        </label>
-                        <label>日付
-                            <input type="date" data-saitai-finished-date required disabled>
-                        </label>
-                        <label>不良数
-                            <input type="number" data-saitai-finished-new-count inputmode="numeric" min="1" step="1" required disabled>
-                        </label>
-                        <button type="submit" disabled>記録</button>
-                    </form>
-                    <div class="saitai-box-status saitai-box-finished-status" data-saitai-finished-status role="status" hidden></div>
-                    <div class="saitai-box-finished-records" data-saitai-finished-records role="list" aria-label="完成品不良の記録" hidden></div>
-                </section>
-
                 <div class="saitai-box-log">
                     <div class="saitai-box-log-status" data-saitai-log-status hidden>
                         <span class="saitai-box-status" data-saitai-status role="status">共有データを読み込み中</span>
                     </div>
-                    <table class="saitai-box-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">日付</th>
-                                <th scope="col"><span class="saitai-box-count-label">完成数</span></th>
-                                <th scope="col"><span class="saitai-box-count-label">在庫使用数</span></th>
-                            </tr>
-                        </thead>
+                    <table class="saitai-box-table" role="table">
+                        <thead><tr></tr></thead>
                         <tbody></tbody>
-                        <tfoot>
-                            <tr><th scope="row">月合計</th><td data-saitai-month-total></td><td data-saitai-month-total></td></tr>
-                        </tfoot>
+                        <tfoot><tr></tr></tfoot>
                     </table>
                 </div>
             </template>
@@ -1029,9 +997,9 @@
         </div>
     </div>
 
-    <script src="saitai-box.js?v=20261207-release-2026120716"></script>
-    <script src="saitai-box-plan.js?v=20261207-release-2026120716"></script>
-    <script src="app.js?v=20261207-release-2026120716"></script>
+    <script src="saitai-box.js?v=20261208-release-2026120804"></script>
+    <script src="saitai-box-plan.js?v=20261208-release-2026120804"></script>
+    <script src="app.js?v=20261208-release-2026120804"></script>
 </body>
 
 </html>

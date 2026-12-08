@@ -9,7 +9,6 @@
     const isQuantity = value => Number.isInteger(value) && value >= 0 && value <= MAX_QUANTITY;
     const isProduct = value => typeof value === 'string' && /^(saitai-box:type-[1-9]|saitai-box-kiri:type-1)$/.test(value);
     const searchKey = value => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
-    const planRef = (id, row) => `${id}:${row.batch ?? '-'}:${row.name}`;
 
     function normalize(value) {
         return Object.fromEntries(ROW_IDS.map(id => {
@@ -34,7 +33,7 @@
             const product = field === 'product' ? value.product : null;
             const name = cleanName(product ? value.name : value);
             if (name !== row.name || (product && product !== (row.selection?.product ?? value.previousProduct))) {
-                next = { name, quantity: row.quantity, crossedName: '', ...(name ? { batch: global.crypto.randomUUID() } : {}) };
+                next = { name, quantity: row.quantity, crossedName: '' };
             } else if (product && !row.selection) {
                 next = { ...row };
             }
@@ -50,78 +49,32 @@
         return next ? { ...data, [id]: next } : data;
     }
 
-    function productForRow(row, catalog, credited) {
+    function productForRow(row, catalog) {
         if (row.selection) return row.selection.product;
-        if (credited) return credited.product;
         const name = searchKey(row.name);
         const matches = catalog.flatMap(group => group.products.filter(item => searchKey(item.name) === name));
         return matches.length === 1 ? matches[0].product : null;
     }
 
-    function creditsForRow(id, row, credits) {
-        const credited = credits.get(planRef(id, row));
-        return credited?.product && (!row.selection || row.selection.product === credited.product) ? credited : null;
-    }
-
-    function remainingForRow(id, row, credits) {
-        if (!row.name || row.quantity === null) return null;
-        const credited = creditsForRow(id, row, credits);
-        return Math.max(0, row.quantity + (credited?.defects ?? 0) - (credited?.count ?? 0));
-    }
-
-    function findNextPlan(rows, product, catalog, credits) {
-        for (const id of ROW_IDS) {
-            const row = rows[id];
-            if (row.crossedName || !(remainingForRow(id, row, credits) > 0)) continue;
-            const ref = planRef(id, row);
-            const credited = credits.get(ref);
-            if ((!credited || credited.product === product) && productForRow(row, catalog, credited) === product) return ref;
-        }
-        return null;
-    }
-
-    function observeProgress(database, path, sources, box = global.SaitaiBox) {
+    function observeCatalog(database, sources, box = global.SaitaiBox) {
         const received = new Map();
         const failedSources = new Set();
         const listeners = new Set();
-        let rows;
-        let catalog = [];
-        let credits = new Map();
+        const groups = () => sources.flatMap(({ page, title }) => received.has(page) ? [{ title, products: received.get(page) }] : []);
         let queued = false;
-        const productsReady = () => catalog.length === sources.length && !failedSources.size;
-
-        function collectCredits(localPage, localData) {
-            const result = new Map();
-            for (const [page, data] of received) {
-                box.collectPlanCredits(result, page, page === localPage ? localData : data);
-            }
-            return result;
-        }
-
         function publish() {
             if (queued) return;
             queued = true;
             queueMicrotask(() => {
                 queued = false;
-                catalog = sources.filter(source => received.has(source.page)).map(({ page, title }) => ({
-                    title,
-                    products: Object.entries(received.get(page).types).map(([id, type]) => ({ name: type.name, product: `${page}:${id}` }))
-                }));
-                credits = collectCredits();
-                for (const listener of listeners) listener(catalog, credits, failedSources.size > 0, productsReady());
+                const catalog = groups();
+                for (const listener of listeners) listener(catalog, failedSources.size > 0);
             });
         }
-
-        database.ref(path).on('value', snapshot => {
-            rows = normalize(snapshot.val());
-            publish();
-        }, () => {
-            rows = undefined;
-            publish();
-        });
-        for (const { page, path: sourcePath } of sources) {
-            database.ref(`${sourcePath}/types`).on('value', snapshot => {
-                received.set(page, box.normalize({ types: snapshot.val() }, page));
+        for (const { page, path } of sources) {
+            database.ref(`${path}/types`).on('value', snapshot => {
+                const names = box.productNames(snapshot.val(), page);
+                received.set(page, Object.entries(names).map(([id, name]) => ({ name, product: `${page}:${id}` })));
                 failedSources.delete(page);
                 publish();
             }, () => {
@@ -129,42 +82,16 @@
                 publish();
             });
         }
-
         return {
             subscribe(listener) {
                 listeners.add(listener);
-                listener(catalog, credits, failedSources.size > 0, productsReady());
+                listener(groups(), failedSources.size > 0);
                 return () => listeners.delete(listener);
-            },
-            findPlan(page, typeId, localData) {
-                if (!rows || !productsReady()) return undefined;
-                return findNextPlan(rows, `${page}:${typeId}`, catalog, collectCredits(page, localData));
-            },
-            finishedDefectTargets(page, localData) {
-                if (!rows || !productsReady()) return undefined;
-                const currentCredits = collectCredits(page, localData);
-                return ROW_IDS.flatMap((id, i) => {
-                    const row = rows[id];
-                    if (!row.name || !(row.quantity > 0)) return [];
-                    const ref = planRef(id, row);
-                    const product = productForRow(row, catalog, currentCredits.get(ref));
-                    if (!product?.startsWith(`${page}:`)) return [];
-                    return [{
-                        ref,
-                        typeId: product.slice(page.length + 1),
-                        label: `${i + 1}行目：${row.name}（${row.quantity.toLocaleString('ja-JP')}個）`
-                    }];
-                });
-            },
-            targetFor(ref) {
-                if (!rows) return undefined;
-                const id = ROW_IDS.find(id => planRef(id, rows[id]) === ref);
-                return id ? rows[id].quantity : undefined;
             }
         };
     }
 
-    function mount(root, { database, path, progress, sharedSync = global.SharedSync }) {
+    function mount(root, { database, path, catalogSource, sharedSync = global.SharedSync }) {
         const doc = root.ownerDocument;
         const first = root.querySelector('[data-saitai-plan-first]');
         const rest = root.querySelector('[data-saitai-plan-rest]');
@@ -184,9 +111,7 @@
         let saved = false;
         let message = '';
         let catalogFailed = false;
-        let progressReady = false;
         let catalog = [];
-        let credits = new Map();
         let choiceInput = null;
         let filterChoices = false;
         let options = [];
@@ -208,21 +133,14 @@
                     </span>
                 </div>
                 <div class="saitai-plan-count">
-                    <input class="saitai-plan-quantity" type="number" data-saitai-plan-field="quantity" aria-label="${number}行目の生産数" aria-describedby="${root.id}-${id}-progress" inputmode="numeric" min="0" max="${MAX_QUANTITY}" step="1" autocomplete="off" disabled>
+                    <input class="saitai-plan-quantity" type="number" data-saitai-plan-field="quantity" aria-label="${number}行目の生産数" inputmode="numeric" min="0" max="${MAX_QUANTITY}" step="1" autocomplete="off" disabled>
                 </div>
                 <button type="button" data-saitai-plan-action="slash" aria-label="${number}行目の製品名に斜線" title="製品名に斜線" aria-pressed="false" disabled>／</button>
-                <button type="button" data-saitai-plan-action="clear" aria-label="${number}行目の製品名と生産数を消す" title="製品名と生産数を消す" disabled>×</button>
-                <output class="saitai-plan-progress" id="${root.id}-${id}-progress" hidden>
-                    <span data-saitai-plan-required hidden></span>
-                    <span class="saitai-plan-remaining">残り <span class="saitai-plan-remaining-value"></span></span>
-                </output>`;
+                <button type="button" data-saitai-plan-action="clear" aria-label="${number}行目の製品名と生産数を消す" title="製品名と生産数を消す" disabled>×</button>`;
             controls.set(id, {
                 row,
                 name: row.querySelector('[data-saitai-plan-field="name"]'),
                 quantity: row.querySelector('[data-saitai-plan-field="quantity"]'),
-                required: row.querySelector('[data-saitai-plan-required]'),
-                remaining: row.querySelector('.saitai-plan-remaining-value'),
-                progress: row.querySelector('output'),
                 slash: row.querySelector('[data-saitai-plan-action="slash"]'),
                 clear: row.querySelector('[data-saitai-plan-action="clear"]')
             });
@@ -232,7 +150,7 @@
         function renderStatus() {
             const text = message || (!sync ? '共有データに接続できません' : sync.isPaused() ? '保存を保留中'
                 : !confirmed ? '共有データを読み込み中' : sync.getPending() ? '保存中'
-                    : catalogFailed ? '一部の製品名と完成実績を取得できません' : saved ? '保存済み' : '');
+                    : catalogFailed ? '一部の製品名を取得できません' : saved ? '保存済み' : '');
             if (status.textContent !== text) status.textContent = text;
             status.classList.toggle('is-error', Boolean(message || catalogFailed));
         }
@@ -245,23 +163,12 @@
         }
 
         function renderActions(id, editable) {
-            const { row, name, quantity, required, remaining, progress, slash, clear } = controls.get(id);
+            const { row, name, quantity, slash, clear } = controls.get(id);
             const currentName = cleanName(name.value);
-            const record = data[id];
-            const balance = progressReady && currentName && currentName === record.name ? remainingForRow(id, record, credits) : null;
-            const completed = balance === 0 && record.quantity > 0;
-            const crossed = completed || Boolean(currentName && record.crossedName === currentName);
-            const defects = balance === null ? 0 : creditsForRow(id, record, credits)?.defects ?? 0;
-            const requiredText = defects ? `必要数 ${(record.quantity + defects).toLocaleString('ja-JP')}（完成品不良 +${defects.toLocaleString('ja-JP')}）` : '';
-            if (required.textContent !== requiredText) required.textContent = requiredText;
-            required.hidden = !defects;
-            const remainingText = balance === null ? '' : balance.toLocaleString('ja-JP');
-            if (remaining.textContent !== remainingText) remaining.textContent = remainingText;
-            progress.hidden = balance === null;
+            const crossed = Boolean(currentName && data[id].crossedName === currentName);
             row.classList.toggle('is-crossed', crossed);
             slash.setAttribute('aria-pressed', String(crossed));
-            slash.disabled = !editable || !currentName || completed;
-            slash.title = completed ? '生産予定数に達しました' : '製品名に斜線';
+            slash.disabled = !editable || !currentName;
             clear.disabled = !editable || (!currentName && quantity.value === '' && !quantity.validity.badInput);
         }
 
@@ -340,15 +247,13 @@
             renderChoices();
         }
 
-        function updateProgress(groups, currentCredits, failed, ready) {
+        function updateCatalog(groups, failed) {
             if (JSON.stringify(groups) !== JSON.stringify(catalog)) {
                 catalog = groups;
                 renderChoices();
             }
-            credits = currentCredits;
             catalogFailed = failed;
-            progressReady = ready;
-            render();
+            renderStatus();
         }
 
         const rowIdOf = field => field?.closest?.('[data-saitai-plan-row]')?.dataset.saitaiPlanRow;
@@ -381,7 +286,7 @@
             closeChoices();
             message = '';
             const row = data[id];
-            const previousProduct = productForRow(row, catalog, credits.get(planRef(id, row)));
+            const previousProduct = productForRow(row, catalog);
             save(updateRow(data, id, 'product', { name: option.textContent, product: option.dataset.saitaiProduct, previousProduct }));
         }
 
@@ -481,13 +386,13 @@
                     render(meta.force);
                 }
             });
-            progress?.subscribe(updateProgress);
+            catalogSource?.subscribe(updateCatalog);
         }
         render();
         return { flushEdit };
     }
 
-    const api = { INITIAL_ROWS, ROW_IDS, normalize, updateRow, planRef, remainingForRow, findNextPlan, observeProgress, mount };
+    const api = { INITIAL_ROWS, ROW_IDS, normalize, updateRow, observeCatalog, mount };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.SaitaiBoxPlan = api;
 })(globalThis);

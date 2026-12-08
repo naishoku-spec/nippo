@@ -1652,8 +1652,8 @@ const firebaseConfig = {
     measurementId: "G-SR8Y5NKQTZ"
 };
 
-const APP_BUILD_ID = '20261207-release-2026120716';
-const APP_BUILD_NUMBER = 2026120716;
+const APP_BUILD_ID = '20261208-release-2026120804';
+const APP_BUILD_NUMBER = 2026120804;
 const APP_VERSION_METADATA_PATH = 'app-version.json';
 const APP_VERSION_CHECK_INTERVAL_MS = 30000;
 const APP_LATEST_BUILD_LS_KEY = 'nippo_latest_app_build_number';
@@ -2717,7 +2717,6 @@ const saitaiBoxPages = {
     'saitai-box-kiri': { root: document.getElementById('saitai-box-kiri-view-container'), path: SAITAI_BOX_KIRI_DB_PATH },
     'saitai-box-plan': { root: document.getElementById('saitai-box-plan-view-container'), path: SAITAI_BOX_PLAN_DB_PATH, title: '生産予定' }
 };
-let saitaiBoxProgress;
 const shiftViewContainer = document.getElementById('shift-view-container');
 const viewShiftBtn = document.getElementById('view-shift');
 const projectViewContainer = document.getElementById('project-view-container');
@@ -3155,17 +3154,15 @@ function switchView(view) {
     if (view === 'snowsprint') renderSnowsprint();
     if (boxPage?.root && !boxPage.controller) {
         initializeModuleSafely(boxTitle, () => {
-            if (database && window.SaitaiBoxPlan && !saitaiBoxProgress) {
+            if (view === 'saitai-box-plan') {
                 const productSources = Object.entries(window.SaitaiBox.PAGES).map(([page, { title }]) => ({
                     page, title, path: saitaiBoxPages[page].path
                 }));
-                saitaiBoxProgress = window.SaitaiBoxPlan.observeProgress(database, SAITAI_BOX_PLAN_DB_PATH, productSources);
-            }
-            if (view === 'saitai-box-plan') {
-                boxPage.controller = window.SaitaiBoxPlan.mount(boxPage.root, { database, path: boxPage.path, progress: saitaiBoxProgress });
+                const catalogSource = database && window.SaitaiBoxPlan.observeCatalog(database, productSources);
+                boxPage.controller = window.SaitaiBoxPlan.mount(boxPage.root, { database, path: boxPage.path, catalogSource });
             } else {
                 boxPage.controller = window.SaitaiBox.mount(boxPage.root, {
-                    database, path: boxPage.path, page: view, isHoliday: isJapaneseHoliday, planProgress: saitaiBoxProgress
+                    database, path: boxPage.path, page: view, isHoliday: isJapaneseHoliday
                 });
             }
         });

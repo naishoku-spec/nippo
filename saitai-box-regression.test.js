@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const { TYPE_IDS, normalize, setDailyCount, getCounts, setUnfinishedTotal, unfinishedTotal, setStock,
-    removeDailyEntry, setFinishedDefect, collectPlanCredits, rebaseBoxDraft } = require('./saitai-box');
+    removeDailyEntry, removeVisibleEntry, rebaseBoxDraft } = require('./saitai-box');
 
 const day = '2026-12-04';
 const type = TYPE_IDS[0];
@@ -109,7 +109,7 @@ test('stock and daily edits preserve registered names while keeping quantities i
 
 test('stock usage changes only the selected product stock, and corrections apply the difference', () => {
     const base = setStock(setUnfinishedTotal(normalize(null), 1000), type, 50);
-    const used = setDailyCount(base, 'stockUsed', type, day, 50, 'batch-A');
+    const used = setDailyCount(base, 'stockUsed', type, day, 50);
     assert.equal(used.types[type].stock, 0);
     assert.equal(unfinishedTotal(used), 1000);
     assert.strictEqual(used.types[TYPE_IDS[1]], base.types[TYPE_IDS[1]]);
@@ -127,103 +127,165 @@ test('stock usage changes only the selected product stock, and corrections apply
     assert.deepEqual(getCounts(restocked, 'stockUsed', type), { [day]: 20 });
     assert.equal(setDailyCount(restocked, 'stockUsed', type, '2026-12-05', 12).types[type].stock, 48);
     const noStock = normalize(null);
-    assert.strictEqual(setDailyCount(noStock, 'stockUsed', type, day, 1, 'batch-A'), noStock);
-    assert.strictEqual(setDailyCount(base, 'stockUsed', type, day, 51, 'batch-A'), base);
+    assert.strictEqual(setDailyCount(noStock, 'stockUsed', type, day, 1), noStock);
+    assert.strictEqual(setDailyCount(base, 'stockUsed', type, day, 51), base);
 });
 
-test('extra entries can fill the same open plan while keeping their counts and balances separate', () => {
+test('completion and stock usage in an extra slot change only their respective balances', () => {
     const base = setStock(setUnfinishedTotal(normalize(null), 1000), type, 80);
-    let data = setDailyCount(base, 'completed', type, day, 300, 'first-plan', 600);
-    data = setDailyCount(data, 'stockUsed', type, day, 10, 'first-plan');
-    data = setDailyCount(data, 'completed', type, day, 250, 'first-plan', 600, 'entry-a');
-    data = setDailyCount(data, 'stockUsed', type, day, 40, 'first-plan', undefined, 'entry-a');
+    let data = setDailyCount(base, 'completed', type, day, 300);
+    data = setDailyCount(data, 'stockUsed', type, day, 10);
+    data = setDailyCount(data, 'completed', type, day, 658, 'entry-a');
+    assert.equal(unfinishedTotal(data), 42);
+    assert.equal(data.types[type].stock, 70);
+    data = setDailyCount(data, 'stockUsed', type, day, 40, 'entry-a');
+    assert.equal(unfinishedTotal(data), 42);
     assert.equal(data.types[type].stock, 30);
-    assert.equal(unfinishedTotal(data), 450);
-
-    const surplus = setDailyCount(data, 'completed', type, day, 58, 'first-plan', 600, 'entry-b');
-    assert.equal(surplus.types[type].completed[day], 300);
-    assert.equal(surplus.types[type].stockUsed[day], 10);
-    assert.deepEqual(surplus.types[type].extraEntries[day], {
-        'entry-a': { completed: 250, stockUsed: 40, planLink: { ref: 'first-plan', baseline: 0 } },
-        'entry-b': { completed: 58, planLink: { ref: 'first-plan', baseline: 0 } }
-    });
-    assert.deepEqual(getCounts(surplus, 'completed', type), { [day]: 608 });
-    assert.deepEqual(getCounts(surplus, 'stockUsed', type), { [day]: 50 });
-    assert.equal(surplus.types[type].stock, 88);
-    assert.equal(unfinishedTotal(surplus), 392);
-    const credits = new Map();
-    collectPlanCredits(credits, 'saitai-box', surplus);
-    assert.deepEqual([...credits], [['first-plan', { product: 'saitai-box:type-1', count: 658 }]]);
-    assert.deepEqual(normalize(surplus), surplus);
-
-    const corrected = setDailyCount(surplus, 'completed', type, day, 30, undefined, undefined, 'entry-b');
-    assert.equal(corrected.types[type].stock, 60);
-    assert.equal(unfinishedTotal(corrected), 420);
-    assert.deepEqual(setDailyCount(corrected, 'completed', type, day, null, undefined, undefined, 'entry-b'), data);
-    assert.strictEqual(setDailyCount(data, 'stockUsed', type, day, 71, undefined, undefined, 'entry-a'), data);
+    assert.deepEqual(data.types[type].extraEntries[day], { 'entry-a': { completed: 658, stockUsed: 40 } });
+    assert.deepEqual(getCounts(data, 'completed', type), { [day]: 958 });
+    assert.deepEqual(getCounts(data, 'stockUsed', type), { [day]: 50 });
+    assert.deepEqual(normalize(data), data);
+    const removed = removeDailyEntry(data, 'completed', type, day, 'entry-a');
+    assert.equal(unfinishedTotal(removed), 700);
+    assert.equal(removed.types[type].stock, 70);
+    assert.deepEqual(getCounts(removed, 'completed', type), { [day]: 300 });
 });
 
-test('additional adjustment fields keep independent history and dropping a blank row changes no other row', () => {
-    let data = setUnfinishedTotal(normalize(null), 1000);
+test('blank defects, finished defects, and rework can be recorded separately on the same date', () => {
+    let data = setStock(setUnfinishedTotal(normalize(null), 1000), type, 80);
     data = setDailyCount(data, 'defects', type, day, 7);
     data = setDailyCount(data, 'rework', type, day, 4);
-    data = setDailyCount(data, 'defects', type, day, 5, undefined, undefined, 'entry-a');
-    data = setDailyCount(data, 'rework', type, day, 3, undefined, undefined, 'entry-a');
-    data = setDailyCount(data, 'defects', type, day, 2, undefined, undefined, 'entry-b');
-    assert.equal(unfinishedTotal(data), 993);
-    assert.deepEqual(getCounts(data, 'defects'), { [day]: 14 });
+    data = setDailyCount(data, 'finishedDefects', type, day, 20);
+    data = setDailyCount(data, 'defects', type, day, 5, 'entry-a');
+    data = setDailyCount(data, 'rework', type, day, 3, 'entry-a');
+    data = setDailyCount(data, 'finishedDefects', type, day, 5, 'entry-a');
+    assert.equal(unfinishedTotal(data), 995);
+    assert.equal(data.types[type].stock, 80);
+    assert.deepEqual(getCounts(data, 'finishedDefects'), { [day]: 25 });
+    assert.deepEqual(getCounts(data, 'defects'), { [day]: 12 });
     assert.deepEqual(getCounts(data, 'rework'), { [day]: 7 });
-    assert.equal(data.defects[day], 7);
     assert.deepEqual(normalize(data), data);
-    const someCleared = setDailyCount(data, 'defects', type, day, null, undefined, undefined, 'entry-a');
-    assert.deepEqual(someCleared.extraEntries[day]['entry-a'], { rework: 3 });
-    const bothCleared = removeDailyEntry(data, 'defects', type, day, 'entry-a');
-    assert.deepEqual(bothCleared.extraEntries[day], { 'entry-b': { defects: 2 } });
-    assert.equal(unfinishedTotal(bothCleared), 995);
-    assert.deepEqual(bothCleared.defects, data.defects);
-    assert.deepEqual(bothCleared.rework, data.rework);
-    assert.strictEqual(removeDailyEntry(data, 'defects', type, day, 'entry-missing'), data);
-    assert.strictEqual(removeDailyEntry(data, 'defects', type, day, ''), data);
-    assert.strictEqual(setDailyCount(data, 'defects', type, day, 4, undefined, undefined, '__proto__'), data);
+    const corrected = setDailyCount(data, 'finishedDefects', type, day, 0, 'entry-a');
+    assert.equal(corrected.extraEntries[day]['entry-a'].finishedDefects, 0);
+    assert.equal(unfinishedTotal(corrected), 995);
+    assert.equal(corrected.types[type].stock, 80);
+    const cleared = setDailyCount(corrected, 'finishedDefects', type, day, null, 'entry-a');
+    assert.deepEqual(cleared.extraEntries[day]['entry-a'], { defects: 5, rework: 3 });
+    const removed = removeDailyEntry(cleared, 'defects', type, day, 'entry-a');
+    assert.equal(unfinishedTotal(removed), 997);
+    assert.deepEqual(getCounts(removed, 'finishedDefects'), { [day]: 20 });
+    assert.strictEqual(removeDailyEntry(removed, 'defects', type, day, 'entry-missing'), removed);
+    assert.strictEqual(removeDailyEntry(removed, 'defects', type, day, ''), removed);
+    assert.strictEqual(setDailyCount(removed, 'finishedDefects', type, day, 4, '__proto__'), removed);
 });
 
-test('an added field retains its plan link even if the original slot has no value', () => {
-    const base = setStock(normalize(null), type, 50);
-    const stockOnly = setDailyCount(base, 'stockUsed', type, day, 20, 'batch-A', undefined, 'entry-a');
-    assert.deepEqual(normalize(stockOnly), stockOnly);
-    assert.deepEqual(stockOnly.types[type].extraEntries[day]['entry-a'].planLink, { ref: 'batch-A', baseline: 0 });
-    assert.equal(stockOnly.types[type].stock, 30);
-    const remove = setDailyCount(stockOnly, 'stockUsed', type, day, null, undefined, undefined, 'entry-a');
-    assert.deepEqual(remove, base);
+test('same-day product and shared adjustment slots can be cleared independently', () => {
+    const otherType = TYPE_IDS[1];
+    const id = 'entry-a';
+    let data = setStock(setUnfinishedTotal(normalize(null), 1000), type, 50);
+    data = setDailyCount(data, 'completed', type, day, 100, id);
+    data = setDailyCount(data, 'stockUsed', type, day, 20, id);
+    data = setDailyCount(data, 'completed', otherType, day, 30, id);
+    data = setDailyCount(data, 'defects', type, day, 5, id);
+    data = setDailyCount(data, 'finishedDefects', otherType, day, 4, id);
+    data = setDailyCount(data, 'rework', type, day, 2, id);
+    assert.equal(unfinishedTotal(data), 867);
+    const clearProduct = removeDailyEntry(data, 'completed', type, day, id);
+    assert.deepEqual(clearProduct.extraEntries, data.extraEntries);
+    assert.strictEqual(clearProduct.types[otherType], data.types[otherType]);
+    assert.equal(clearProduct.types[type].stock, 50);
+    const clearAdjustment = removeDailyEntry(data, 'defects', otherType, day, id);
+    assert.strictEqual(clearAdjustment.types, data.types);
+    assert.deepEqual(clearAdjustment.extraEntries, {});
+    assert.equal(unfinishedTotal(clearAdjustment), 870);
 });
 
-test('legacy slots keep their original day link, while new entries without a plan are not credited to it', () => {
-    const base = normalize({ unfinishedOffset: 1000, types: { [type]: {
-        completed: { [day]: 500 },
-        extraEntries: { [day]: { 'entry-legacy': { completed: 100 } } },
-        planLinks: { [day]: { ref: 'batch-A', baseline: 0 } }
-    } } });
-    assert.deepEqual(normalize(base), base);
-    const unlinked = setDailyCount(base, 'completed', type, day, 25, null, undefined, 'entry-new');
-    assert.deepEqual(unlinked.types[type].extraEntries[day]['entry-new'], { completed: 25, planLink: false });
-    const edited = setDailyCount(unlinked, 'completed', type, day, 110, 'batch-B', 200, 'entry-legacy');
-    const credits = new Map();
-    collectPlanCredits(credits, 'saitai-box', edited);
-    assert.equal(credits.get('batch-A').count, 610);
-    assert.equal(credits.has('batch-B'), false);
-    assert.equal(edited.types[type].extraEntries[day]['entry-legacy'].planLink, undefined);
-    assert.equal(unfinishedTotal(edited), 365);
-    assert.deepEqual(normalize(edited), edited);
+test('removing a combined slot preserves other products and other dates', () => {
+    const otherType = TYPE_IDS[1];
+    const otherDay = '2026-12-05';
+    const id = 'entry-a';
+    let data = setStock(setUnfinishedTotal(normalize(null), 1000), type, 50);
+    data = setDailyCount(data, 'completed', type, day, 100, id);
+    data = setDailyCount(data, 'stockUsed', type, day, 20, id);
+    data = setDailyCount(data, 'completed', otherType, day, 30, id);
+    data = setDailyCount(data, 'defects', type, day, 5, id);
+    data = setDailyCount(data, 'finishedDefects', type, day, 4, id);
+    data = setDailyCount(data, 'rework', type, day, 2, id);
+    data = setDailyCount(data, 'finishedDefects', type, otherDay, 11, id);
+    const next = removeVisibleEntry(data, type, day, id);
+    assert.equal(next.types[type].stock, 50);
+    assert.equal(unfinishedTotal(next), 970);
+    assert.deepEqual(next.types[type].extraEntries, {});
+    assert.strictEqual(next.types[otherType], data.types[otherType]);
+    assert.deepEqual(next.extraEntries, { [otherDay]: { [id]: { finishedDefects: 11 } } });
+    assert.strictEqual(removeVisibleEntry(data, 'type-10', day, id), data);
+    assert.strictEqual(removeVisibleEntry(data, type, day, ''), data);
+});
 
-    const primaryCleared = setDailyCount(edited, 'completed', type, day, null);
-    const legacyCleared = removeDailyEntry(primaryCleared, 'completed', type, day, 'entry-legacy');
-    assert.equal(primaryCleared.types[type].planLinks[day].ref, 'batch-A');
-    assert.equal(legacyCleared.types[type].planLinks, undefined);
-    assert.deepEqual(getCounts(legacyCleared, 'completed', type), { [day]: 25 });
-    const addedPlan = setDailyCount(legacyCleared, 'completed', type, day, 35, 'batch-B', 200, 'entry-new');
-    const newCredits = new Map();
-    collectPlanCredits(newCredits, 'saitai-box', addedPlan);
-    assert.deepEqual([...newCredits], [['batch-B', { product: 'saitai-box:type-1', count: 10 }]]);
+test('old saved stock stays unchanged after retirement, including already credited surplus', () => {
+    for (const page of ['saitai-box', 'saitai-box-kiri']) {
+        const legacy = { types: { [type]: {
+            stock: 58,
+            stockOffset: 20,
+            completed: { [day]: 638 },
+            stockUsed: { [day]: 20 },
+            planLinks: { [day]: { ref: 'row-1:-:Box A', baseline: 0 } },
+            stockSurplusPlans: [{ id: 'row-1:-:Box A', quantity: 600, previous: 0 }],
+            extraEntries: { [day]: { 'entry-a': { stockUsed: 20, planLink: { ref: 'row-1:-:Box A', baseline: 0 } } } }
+        } } };
+        const data = normalize(legacy, page);
+        assert.equal(data.types[type].stock, 58);
+        assert.equal(data.types[type].stockOffset, 98);
+        assert.deepEqual(data.types[type].extraEntries[day], { 'entry-a': { stockUsed: 20 } });
+        assert.equal(data.types[type].stockSurplusPlans, undefined);
+        assert.deepEqual(normalize(data, page), data);
+        const more = setDailyCount(data, 'completed', type, day, 800);
+        assert.equal(more.types[type].stock, 58);
+        assert.equal(unfinishedTotal(more), unfinishedTotal(data) - 162);
+        const used = setDailyCount(more, 'stockUsed', type, day, 25);
+        assert.equal(used.types[type].stock, 53);
+        assert.equal(unfinishedTotal(used), unfinishedTotal(more));
+        const corrected = removeDailyEntry(used, 'completed', type, day, 'entry-a');
+        assert.equal(corrected.types[type].stock, 73);
+        assert.deepEqual(normalize(corrected, page), corrected);
+    }
+});
+
+test('old finished defect logs keep their dates, counts and source on upgrade, including when slot IDs collide', () => {
+    const older = '2026-12-03';
+    const reference = 'row-2:-:Box A';
+    const legacy = {
+        unfinishedOffset: 1000,
+        defects: { [day]: 19 },
+        finishedDefects: { [older]: 12 },
+        rework: { [day]: 47 },
+        extraEntries: { [day]: { 'entry-a': { defects: 3 } } },
+        types: { [type]: {
+            stock: 500,
+            completed: { [day]: 50 },
+            finishedDefects: {
+                'entry-a': { day, ref: reference, count: 5 },
+                'entry-b': { day, ref: reference, count: 4 },
+                'entry-c': { day: older, ref: reference, count: 2 }
+            }
+        } }
+    };
+    const before = structuredClone(legacy);
+    const data = normalize(legacy);
+    assert.deepEqual(legacy, before);
+    assert.deepEqual(getCounts(data, 'finishedDefects'), { [day]: 9, [older]: 14 });
+    assert.deepEqual(data.extraEntries[day]['entry-a'], { defects: 3 });
+    assert.deepEqual(data.extraEntries[day]['entry-b'], {
+        finishedDefects: 4, legacyFinishedDefect: { typeId: type, id: 'entry-b', ref: reference }
+    });
+    assert.deepEqual(normalize(data), data);
+    const bothFormats = { ...data, types: { ...data.types, [type]: { ...data.types[type], finishedDefects: legacy.types[type].finishedDefects } } };
+    assert.deepEqual(normalize(bothFormats), data);
+    assert.equal(data.types[type].finishedDefects, undefined);
+    const deleted = removeDailyEntry(data, 'defects', type, day, 'entry-b');
+    assert.deepEqual(getCounts(normalize(deleted), 'finishedDefects'), { [day]: 5, [older]: 14 });
+    assert.equal(unfinishedTotal(deleted), unfinishedTotal(data));
+    assert.equal(deleted.types[type].stock, 500);
 });
 
 test('invalid quantities and dates are not saved and zero is distinct from blank', () => {
@@ -272,139 +334,48 @@ test('latest-data refresh preserves remote entries when clearing a local date or
     assert.equal(unfinishedTotal(merged), 70);
 });
 
-test('concurrent changes to a daily total keep one batch and do not credit the same boxes twice', () => {
-    const reapply = readDraftReapply();
-    const base = setUnfinishedTotal(normalize(null), 1000);
-    const draft = setDailyCount(base, 'completed', type, day, 650, 'batch-A');
-    const otherDay = '2026-12-05';
-    const remote = setDailyCount(setDailyCount(base, 'completed', type, day, 200, 'batch-B'),
-        'completed', type, otherDay, 77, 'batch-C');
-    const merged = normalize(rebaseBoxDraft(base, draft, remote, reapply));
-    assert.deepEqual(merged.types[type].completed, { [day]: 650, [otherDay]: 77 });
-    assert.deepEqual(merged.types[type].planLinks[day], { ref: 'batch-B', baseline: 0 });
-    const credits = new Map();
-    collectPlanCredits(credits, 'saitai-box', merged);
-    assert.equal(credits.get('batch-B').count, 650);
-    assert.equal(credits.get('batch-C').count, 77);
-    assert.equal(credits.has('batch-A'), false);
-    assert.equal(unfinishedTotal(merged), 273);
-
-    const unlinked = setDailyCount(base, 'completed', type, day, 200);
-    const addedAfterUnlinked = normalize(rebaseBoxDraft(base, draft, unlinked, reapply));
-    assert.deepEqual(addedAfterUnlinked.types[type].planLinks[day], { ref: 'batch-A', baseline: 200 });
-    const cleared = setDailyCount(remote, 'completed', type, day, null);
-    const deleted = normalize(rebaseBoxDraft(remote, cleared, merged, reapply));
-    assert.ok(!Object.hasOwn(deleted.types[type].completed, day));
-    assert.ok(!Object.hasOwn(deleted.types[type].planLinks, day));
-    assert.deepEqual(deleted.types[type].planLinks[otherDay], { ref: 'batch-C', baseline: 0 });
-});
-
 test('refresh merges separate usage days without losing a manual inventory adjustment', () => {
     const base = setStock(normalize(null), type, 50);
     const otherDay = '2026-12-05';
-    const draft = setDailyCount(base, 'stockUsed', type, day, 30, 'batch-A');
-    const remote = setDailyCount(setStock(base, type, 80), 'stockUsed', type, otherDay, 15, 'batch-A');
+    const draft = setDailyCount(base, 'stockUsed', type, day, 30);
+    const remote = setDailyCount(setStock(base, type, 80), 'stockUsed', type, otherDay, 15);
     const merged = normalize(rebaseBoxDraft(base, draft, remote, readDraftReapply()));
     assert.deepEqual(getCounts(merged, 'stockUsed', type), { [day]: 30, [otherDay]: 15 });
     assert.equal(merged.types[type].stock, 35);
     assert.equal(unfinishedTotal(merged), 0);
-    const credits = new Map();
-    collectPlanCredits(credits, 'saitai-box', merged);
-    assert.equal(credits.get('batch-A').count, 45);
-});
-
-test('refresh applies same-day production and stock usage to one batch while preserving previously unlinked counts', () => {
-    const base = setDailyCount(setStock(normalize(null), type, 70), 'completed', type, day, 100);
-    const local = setDailyCount(base, 'stockUsed', type, day, 50, 'batch-A');
-    const unlinkedRemote = setDailyCount(base, 'completed', type, day, 125);
-    const linkedRemote = setDailyCount(base, 'completed', type, day, 125, 'batch-B');
-    const reapply = readDraftReapply();
-    for (const [remote, ref, credited] of [[unlinkedRemote, 'batch-A', 50], [linkedRemote, 'batch-B', 75]]) {
-        const merged = normalize(rebaseBoxDraft(base, local, remote, reapply));
-        const credits = new Map();
-        collectPlanCredits(credits, 'saitai-box', merged);
-        assert.equal(credits.size, 1);
-        assert.equal(credits.get(ref).count, credited);
-        assert.equal(merged.types[type].stock, 20);
-        assert.equal(unfinishedTotal(merged), -125);
-    }
-});
-
-test('refresh adds combined surplus only once and preserves a concurrent inventory count', () => {
-    const reapply = readDraftReapply();
-    const base = normalize(null);
-    const otherDay = '2026-12-05';
-    const local = setDailyCount(base, 'completed', type, day, 658, 'batch-A', 600);
-    assert.equal(local.types[type].stock, 58);
-    const manualCount = setStock(base, type, 80);
-    const recounted = normalize(rebaseBoxDraft(base, local, manualCount, reapply));
-    assert.equal(recounted.types[type].stock, 138);
-
-    const first = setDailyCount(base, 'completed', type, day, 500, 'batch-A', 600);
-    const second = setDailyCount(base, 'completed', type, otherDay, 158, 'batch-A', 600);
-    assert.equal(first.types[type].stock, null);
-    assert.equal(second.types[type].stock, null);
-    const combined = normalize(rebaseBoxDraft(base, first, second, reapply));
-    assert.deepEqual(combined.types[type].completed, { [day]: 500, [otherDay]: 158 });
-    assert.equal(combined.types[type].stock, 58);
-    assert.equal(combined.types[type].stockSurplusPlans.length, 1);
-});
-
-test('refresh merges independent additions to the same day and computes surplus on the new total', () => {
-    const base = setDailyCount(setStock(normalize(null), type, 100), 'completed', type, day, 500, 'batch-A', 600);
-    const draft = setDailyCount(base, 'completed', type, day, 100, 'batch-A', 600, 'entry-a');
-    const remote = setDailyCount(base, 'completed', type, day, 55, 'batch-A', 600, 'entry-b');
-    const merged = normalize(rebaseBoxDraft(base, draft, remote, readDraftReapply()));
-    assert.equal(merged.types[type].completed[day], 500);
-    assert.deepEqual(getCounts(merged, 'completed', type), { [day]: 655 });
-    assert.equal(merged.types[type].stock, 155);
-    const credits = new Map();
-    collectPlanCredits(credits, 'saitai-box', merged);
-    assert.equal(credits.get('batch-A').count, 655);
 });
 
 test('removing the only additional value does not erase a concurrent count in the same row or another row', () => {
-    const base = setDailyCount(normalize(null), 'defects', type, day, 3, undefined, undefined, 'entry-a');
+    const base = setDailyCount(normalize(null), 'defects', type, day, 3, 'entry-a');
     const draft = removeDailyEntry(base, 'defects', type, day, 'entry-a');
-    let remote = setDailyCount(base, 'rework', type, day, 2, undefined, undefined, 'entry-a');
-    remote = setDailyCount(remote, 'defects', type, day, 1, undefined, undefined, 'entry-b');
+    let remote = setDailyCount(base, 'rework', type, day, 2, 'entry-a');
+    remote = setDailyCount(remote, 'defects', type, day, 1, 'entry-b');
     const merged = normalize(rebaseBoxDraft(base, draft, remote, readDraftReapply()));
     assert.deepEqual(merged.extraEntries[day], { 'entry-a': { rework: 2 }, 'entry-b': { defects: 1 } });
     assert.equal(unfinishedTotal(merged), 1);
 });
 
-test('refresh preserves the confirmed extra-slot plan and reverts only deleted counts', () => {
-    const base = setDailyCount(setStock(normalize(null), type, 100), 'completed', type, day, 0, null, undefined, 'entry-a');
-    const draft = setDailyCount(base, 'completed', type, day, 70, 'batch-A', 200, 'entry-a');
-    let remote = setDailyCount(base, 'stockUsed', type, day, 25, 'batch-B', undefined, 'entry-a');
-    const reapply = readDraftReapply();
-    const combined = normalize(rebaseBoxDraft(base, draft, remote, reapply));
-    assert.deepEqual(combined.types[type].extraEntries[day]['entry-a'], {
-        completed: 70, stockUsed: 25, planLink: { ref: 'batch-B', baseline: 0 }
-    });
-    assert.equal(combined.types[type].stock, 75);
-
-    const deleted = removeDailyEntry(draft, 'completed', type, day, 'entry-a');
-    remote = setDailyCount(draft, 'stockUsed', type, day, 25, 'batch-B', undefined, 'entry-a');
-    const afterDelete = normalize(rebaseBoxDraft(draft, deleted, remote, reapply));
-    assert.deepEqual(afterDelete.types[type].extraEntries[day]['entry-a'], {
-        stockUsed: 25, planLink: { ref: 'batch-A', baseline: 0 }
-    });
-    assert.equal(afterDelete.types[type].stock, 75);
-    assert.deepEqual(getCounts(afterDelete, 'completed', type), {});
+test('refresh combines independent completion slots without creating stock', () => {
+    const base = setDailyCount(setStock(normalize(null), type, 100), 'completed', type, day, 500);
+    const draft = setDailyCount(base, 'completed', type, day, 100, 'entry-a');
+    const remote = setDailyCount(base, 'completed', type, day, 55, 'entry-b');
+    const merged = normalize(rebaseBoxDraft(base, draft, remote, readDraftReapply()));
+    assert.equal(merged.types[type].completed[day], 500);
+    assert.deepEqual(getCounts(merged, 'completed', type), { [day]: 655 });
+    assert.equal(merged.types[type].stock, 100);
+    assert.equal(unfinishedTotal(merged), -655);
 });
 
-test('concurrent finished-defect records merge without changing existing production records', () => {
-    const base = setDailyCount(normalize(null), 'completed', type, day, 100, 'batch-A', 100);
-    const entry = { ref: 'batch-A', day, count: 3 };
-    const local = setFinishedDefect(base, type, 'entry-a', entry);
-    const remote = setFinishedDefect(base, type, 'entry-b', { ...entry, count: 4 });
+test('concurrent finished defect records preserve other columns without affecting balances', () => {
+    const base = setStock(setUnfinishedTotal(normalize(null), 100), type, 10);
+    const local = setDailyCount(base, 'finishedDefects', type, day, 3, 'entry-a');
+    let remote = setDailyCount(base, 'finishedDefects', type, day, 4, 'entry-b');
+    remote = setDailyCount(remote, 'rework', type, day, 2, 'entry-a');
     const merged = normalize(rebaseBoxDraft(base, local, remote, readDraftReapply()));
-    assert.deepEqual(merged.types[type].finishedDefects, { 'entry-a': entry, 'entry-b': { ...entry, count: 4 } });
-    const credits = new Map();
-    collectPlanCredits(credits, 'saitai-box', merged);
-    assert.equal(credits.get('batch-A').defects, 7);
-    assert.equal(unfinishedTotal(merged), unfinishedTotal(base));
-    assert.strictEqual(setFinishedDefect(merged, type, 'entry-c', { ...entry, count: 0 }), merged);
-    assert.strictEqual(setFinishedDefect(merged, type, 'entry-c', { ...entry, day: '2026-02-31' }), merged);
+    assert.deepEqual(merged.extraEntries[day], {
+        'entry-a': { finishedDefects: 3, rework: 2 }, 'entry-b': { finishedDefects: 4 }
+    });
+    assert.equal(unfinishedTotal(merged), 102);
+    assert.equal(merged.types[type].stock, 10);
+    assert.strictEqual(setDailyCount(merged, 'finishedDefects', type, '2026-02-31', 4), merged);
 });
