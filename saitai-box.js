@@ -16,13 +16,13 @@
     const RECORD_LABELS = {
         completed: '完成品',
         stockUsed: '在庫使用数',
-        defects: '無地不良',
+        defects: '不良',
         finishedDefects: '完成不良',
         rework: '削り直し'
     };
     const PRODUCT_RECORDS = ['completed', 'stockUsed'];
     const ADJUSTMENT_RECORDS = ['defects', 'finishedDefects', 'rework'];
-    const RECORDS = [...PRODUCT_RECORDS, ...ADJUSTMENT_RECORDS];
+    const RECORDS = ['completed', 'defects', 'finishedDefects', 'stockUsed', 'rework'];
     const MONTH_TOTAL_RECORDS = RECORDS.filter(record => record !== 'finishedDefects');
     const sum = counts => Object.values(counts).reduce((total, count) => total + count, 0);
     const isCount = value => Number.isInteger(value) && value >= 0 && value <= MAX_COUNT;
@@ -316,7 +316,7 @@
             if (input.defaultValue !== text) input.defaultValue = text;
         };
 
-        const fieldLabel = record => `<span class="saitai-box-field-label" aria-hidden="true">${RECORD_LABELS[record]}</span>`;
+        const fieldLabel = record => `<span class="saitai-box-field-label" data-saitai-field-label="${record}" aria-hidden="true">${RECORD_LABELS[record]}</span>`;
 
         function dailyFields(day, label, entryId = '') {
             return RECORDS.map((record, i) => {
@@ -496,7 +496,7 @@
         }));
         unfinishedInput.max = stockInput.max = MAX_COUNT;
         header.innerHTML = '<th scope="col">日付</th>' + RECORDS.map((record, i) =>
-            `<th scope="col"${i === 0 ? ' class="saitai-box-entry-column"' : ''}><span class="saitai-box-count-label">${RECORD_LABELS[record]}</span></th>`).join('');
+            `<th scope="col"${i === 0 ? ' class="saitai-box-entry-column"' : ''}><span class="saitai-box-count-label" data-saitai-field-label="${record}">${RECORD_LABELS[record]}</span></th>`).join('');
         footer.innerHTML = '<th scope="row">月合計</th>' + RECORDS.map(record => MONTH_TOTAL_RECORDS.includes(record)
             ? `<td>${fieldLabel(record)}<span data-saitai-month-total="${record}"></span></td>` : '<td></td>').join('');
 

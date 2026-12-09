@@ -2,8 +2,8 @@
     'use strict';
 
     if (global.FirebaseConnectionStorage) return;
-    const BUILD_ID = '20261208-release-2026120804';
-    const BUILD_NUMBER = 2026120804;
+    const BUILD_ID = '20261209-release-2026120901';
+    const BUILD_NUMBER = 2026120901;
     const hosts = new Set();
     const connectionValues = new Map();
     let installed = false;

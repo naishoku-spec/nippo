@@ -232,6 +232,7 @@
 
 .saitai-box-table {
     --saitai-box-count-width: 12rem;
+    --saitai-box-pink-heading: #be185d;
     --saitai-box-cell-inset: 1rem;
     --saitai-box-entry-size: 36px;
     --saitai-box-entry-gap: 0.5rem;
@@ -239,6 +240,14 @@
     width: 100%;
     table-layout: fixed;
     border-collapse: collapse;
+}
+
+[data-theme="dark"] .saitai-box-table {
+    --saitai-box-pink-heading: #f9a8d4;
+}
+
+.saitai-box-table :is(thead, tbody) :is([data-saitai-field-label="finishedDefects"], [data-saitai-field-label="stockUsed"]) {
+    color: var(--saitai-box-pink-heading);
 }
 
 .saitai-box-table th,

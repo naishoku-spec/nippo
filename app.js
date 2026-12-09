@@ -1652,8 +1652,8 @@ const firebaseConfig = {
     measurementId: "G-SR8Y5NKQTZ"
 };
 
-const APP_BUILD_ID = '20261208-release-2026120804';
-const APP_BUILD_NUMBER = 2026120804;
+const APP_BUILD_ID = '20261209-release-2026120901';
+const APP_BUILD_NUMBER = 2026120901;
 const APP_VERSION_METADATA_PATH = 'app-version.json';
 const APP_VERSION_CHECK_INTERVAL_MS = 30000;
 const APP_LATEST_BUILD_LS_KEY = 'nippo_latest_app_build_number';
