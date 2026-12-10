@@ -13,7 +13,11 @@ function fixture(data) {
     const elements = new Map();
     const getElementById = id => {
         if (!elements.has(id)) {
-            elements.set(id, { innerHTML: '', style: {}, classList: { add() {}, remove() {} } });
+            elements.set(id, {
+                innerHTML: '',
+                style: { setProperty(name, value) { this[name] = value; } },
+                classList: { add() {}, remove() {} }
+            });
         }
         return elements.get(id);
     };
@@ -47,6 +51,7 @@ test('legacy months render the new P and M products immediately after the old la
         ['P', '0.5g 7mm [P]', '4.0g 30mm [P]'],
         ['M', '6.0g 40mm [M]', '3.2g 30mm [M]']
     ]) {
+        assert.equal(getElementById(`sliverTable${section}`).style['--sliver-stock-columns'], '20');
         const head = getElementById(`sliverHead${section}`).innerHTML;
         assert.ok(head.includes(`class="sliver-group-3">${before}</th><th colspan="4" class="sliver-group-4">${added}</th>`));
         const body = getElementById(`sliverBody${section}`).innerHTML;
@@ -56,6 +61,35 @@ test('legacy months render the new P and M products immediately after the old la
     }
     assert.deepEqual(data, { '2026-12': { p: {}, m: {} } });
     assert.equal(writes.length, 0);
+});
+
+test('switching the mobile section keeps the month and flushes only already edited values', () => {
+    const data = { '2026-12': { p: {}, m: {} }, '2027-1': { p: {}, m: {} } };
+    const { context, getElementById, writes } = fixture(data);
+    const view = getElementById('sliver-view-container');
+    view.dataset = { sliverSection: 'P' };
+    const buttons = ['P', 'M'].map(section => ({
+        dataset: { sliverSection: section },
+        attributes: { 'aria-pressed': String(section === 'P') },
+        addEventListener(name, handler) { this[name] = handler; },
+        setAttribute(name, value) { this.attributes[name] = value; },
+        classList: { toggle() {} }
+    }));
+    getElementById('sliver-section-toggle').querySelectorAll = () => buttons;
+    context.setupSliverSectionToggle();
+    buttons[1].click();
+    assert.equal(view.dataset.sliverSection, 'M');
+    assert.equal(writes.length, 0);
+
+    context.updateSliverCell({ dataset: { section: 'm', type: 'type4', day: '3', field: 'incoming' }, value: '12' });
+    buttons[0].click();
+    assert.equal(view.dataset.sliverSection, 'P');
+    assert.equal(buttons[0].attributes['aria-pressed'], 'true');
+    assert.equal(buttons[1].attributes['aria-pressed'], 'false');
+    assert.equal(vm.runInContext('`${sliverCurrentYear}-${sliverCurrentMonth}`', context), '2026-12');
+    assert.equal(writes.at(-1)['2026-12'].m.type4.days[3].incoming, 12);
+    assert.equal(writes.at(-1)['2027-1'].m.type4.carryover, 12);
+    assert.deepEqual(writes.at(-1)['2026-12'].p, {});
 });
 
 test('inputs for both new sliver products save independently and carry into legacy and new months', () => {

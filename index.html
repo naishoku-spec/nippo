@@ -3,22 +3,22 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="app-build-number" content="2026121004">
+    <meta name="app-build-number" content="2026121006">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="app-build-id" content="20261210-release-2026121004">
+    <meta name="app-build-id" content="20261210-release-2026121006">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>2階製造 - 記録ツール</title>
-    <script src="local-entry.js?v=20261210-release-2026121004"></script>
+    <script src="local-entry.js?v=20261210-release-2026121006"></script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261210-release-2026121004">
-    <link rel="stylesheet" href="shift-preview.css?v=20261210-release-2026121004">
-    <link rel="stylesheet" href="shift-hours.css?v=20261210-release-2026121004">
-    <link rel="stylesheet" href="saitai-box.css?v=20261210-release-2026121004">
+    <link rel="stylesheet" href="style.css?v=20261210-release-2026121006">
+    <link rel="stylesheet" href="shift-preview.css?v=20261210-release-2026121006">
+    <link rel="stylesheet" href="shift-hours.css?v=20261210-release-2026121006">
+    <link rel="stylesheet" href="saitai-box.css?v=20261210-release-2026121006">
     <script>
         (function () {
             var initialView = new URLSearchParams(window.location.search).get('view');
@@ -37,12 +37,12 @@
     <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/ja.js"></script>
 
     <!-- Firebase SDK -->
-    <script src="firebase-storage.js?v=20261210-release-2026121004"></script>
+    <script src="firebase-storage.js?v=20261210-release-2026121006"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
-    <script src="shared-sync.js?v=20261210-release-2026121004"></script>
-    <script src="shift-rotation.js?v=20261210-release-2026121004"></script>
-    <script src="shift-hours.js?v=20261210-release-2026121004"></script>
+    <script src="shared-sync.js?v=20261210-release-2026121006"></script>
+    <script src="shift-rotation.js?v=20261210-release-2026121006"></script>
+    <script src="shift-hours.js?v=20261210-release-2026121006"></script>
 </head>
 
 <body>
@@ -179,15 +179,21 @@
                         <button class="nav-btn-stock" id="nextMonthStock" title="次月">→</button>
                     </div>
 
-                    <div class="month-selector-stock" id="monthSelectorSliver" style="display: none;">
-                        <button class="nav-btn-stock" id="prevMonthSliver" title="前月">←</button>
-                        <div class="month-display-stock">
-                            <select id="yearSelectSliver" class="year-select-stock"></select>
-                            <span class="month-separator-stock">年</span>
-                            <select id="monthSelectSliver" class="month-select-stock"></select>
-                            <span class="month-separator-stock">月</span>
+                    <div class="sliver-toolbar" id="monthSelectorSliver" style="display: none;">
+                        <div class="month-selector-stock" role="group" aria-label="スライバーの表示年月">
+                            <button type="button" class="nav-btn-stock" id="prevMonthSliver" title="前月" aria-label="前月">←</button>
+                            <div class="month-display-stock">
+                                <select id="yearSelectSliver" class="year-select-stock" aria-label="年"></select>
+                                <span class="month-separator-stock">年</span>
+                                <select id="monthSelectSliver" class="month-select-stock" aria-label="月"></select>
+                                <span class="month-separator-stock">月</span>
+                            </div>
+                            <button type="button" class="nav-btn-stock" id="nextMonthSliver" title="次月" aria-label="次月">→</button>
                         </div>
-                        <button class="nav-btn-stock" id="nextMonthSliver" title="次月">→</button>
+                        <div class="view-toggle sliver-section-toggle" id="sliver-section-toggle" role="group" aria-label="スライバーの種類">
+                            <button type="button" class="toggle-btn active" data-sliver-section="P" aria-controls="sliver-panel-P" aria-pressed="true">[P]</button>
+                            <button type="button" class="toggle-btn" data-sliver-section="M" aria-controls="sliver-panel-M" aria-pressed="false">[M]</button>
+                        </div>
                     </div>
 
                     <div class="month-selector-stock" id="monthSelectorHanapon" style="display: none;">
@@ -531,10 +537,10 @@
             </div>
 
             <!-- ========== Sliver View Section ========== -->
-            <div id="sliver-view-container" style="display: none;">
+            <div id="sliver-view-container" data-sliver-section="P" style="display: none;">
                 <!-- P Section (小玉) -->
-                <div class="card" style="margin-bottom: 2rem;">
-                    <div class="table-container sliver-table-wrapper">
+                <div class="card" id="sliver-panel-P" style="margin-bottom: 2rem;">
+                    <div class="table-container sliver-table-wrapper" role="region" tabindex="0" aria-label="スライバー在庫 [P]">
                         <table class="sliver-table" id="sliverTableP">
                             <thead id="sliverHeadP">
                                 <!-- Dynamic headers -->
@@ -550,8 +556,8 @@
                 </div>
 
                 <!-- M Section (大玉) -->
-                <div class="card" style="margin-bottom: 2rem;">
-                    <div class="table-container sliver-table-wrapper">
+                <div class="card" id="sliver-panel-M" style="margin-bottom: 2rem;">
+                    <div class="table-container sliver-table-wrapper" role="region" tabindex="0" aria-label="スライバー在庫 [M]">
                         <table class="sliver-table" id="sliverTableM">
                             <thead id="sliverHeadM">
                                 <!-- Dynamic headers -->
@@ -723,7 +729,7 @@
                 <div class="saitai-box-page-links" role="group" aria-label="臍帯箱ページの切り替え">
                     <a class="saitai-box-page-switch" data-saitai-page-switch></a>
                     <a class="saitai-box-page-switch" href="index.html?view=saitai-box-plan" data-saitai-page-link="saitai-box-plan">生産予定</a>
-                    <button type="button" class="saitai-box-page-switch saitai-box-columns-trigger" data-saitai-columns-trigger aria-haspopup="dialog" hidden disabled>列設定</button>
+                    <button type="button" class="saitai-box-page-switch saitai-box-columns-trigger" data-saitai-columns-trigger aria-haspopup="dialog" disabled>列設定</button>
                 </div>
 
                 <div class="saitai-box-types" data-saitai-types role="group" aria-label="臍帯箱の種類" aria-busy="true"></div>
@@ -743,13 +749,11 @@
                     <div class="saitai-box-log-status" data-saitai-log-status hidden>
                         <span class="saitai-box-status" data-saitai-status role="status">共有データを読み込み中</span>
                     </div>
-                    <div class="saitai-box-log-scroll" data-saitai-log-scroll>
-                        <table class="saitai-box-table" role="table">
-                            <thead><tr></tr></thead>
-                            <tbody></tbody>
-                            <tfoot><tr></tr></tfoot>
-                        </table>
-                    </div>
+                    <table class="saitai-box-table" role="table">
+                        <thead><tr></tr></thead>
+                        <tbody></tbody>
+                        <tfoot><tr></tr></tfoot>
+                    </table>
                 </div>
 
                 <dialog class="saitai-box-columns-dialog" data-saitai-columns-dialog>
@@ -1015,9 +1019,9 @@
         </div>
     </div>
 
-    <script src="saitai-box.js?v=20261210-release-2026121004"></script>
-    <script src="saitai-box-plan.js?v=20261210-release-2026121004"></script>
-    <script src="app.js?v=20261210-release-2026121004"></script>
+    <script src="saitai-box.js?v=20261210-release-2026121006"></script>
+    <script src="saitai-box-plan.js?v=20261210-release-2026121006"></script>
+    <script src="app.js?v=20261210-release-2026121006"></script>
 </body>
 
 </html>

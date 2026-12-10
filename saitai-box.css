@@ -389,19 +389,9 @@
 .saitai-box-log {
     min-width: 0;
     container-type: inline-size;
-    overflow: hidden;
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--bg-card);
-}
-
-.saitai-box-log-scroll {
-    overflow-x: auto;
-}
-
-.saitai-box-log-scroll:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: -2px;
 }
 
 .saitai-box-status {
@@ -425,6 +415,14 @@
     width: 100%;
     table-layout: fixed;
     border-collapse: collapse;
+}
+
+.saitai-box-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg-main);
+    box-shadow: 0 1px var(--border);
 }
 
 .saitai-box-table [data-saitai-field-label] {
@@ -780,103 +778,107 @@
     }
 }
 
-@container (min-width: 621px) {
-    .saitai-box-log-scroll[data-saitai-sticky-head] {
-        max-height: min(68dvh, 44rem);
-        overflow: auto;
-        scroll-padding-top: 3.5rem;
-    }
+.saitai-box-table[data-saitai-expanded]:not([data-saitai-stacked]) {
+    --saitai-box-date-width: 6rem;
+}
 
-    .saitai-box-log-scroll[data-saitai-sticky-head] thead {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-        box-shadow: 0 1px var(--border);
-    }
+.saitai-box-table[data-saitai-expanded]:not([data-saitai-stacked]) thead th:first-child {
+    width: var(--saitai-box-date-width);
+}
 
-    .saitai-box-table[data-saitai-expanded] {
-        --saitai-box-date-width: 6rem;
-        min-width: calc(var(--saitai-box-date-width) + 8rem * var(--saitai-box-column-count) + var(--saitai-box-entry-space));
-    }
+.saitai-box-table[data-saitai-expanded]:not([data-saitai-stacked]) thead .saitai-box-entry-column {
+    width: calc((100% - var(--saitai-box-date-width) - var(--saitai-box-entry-space)) / var(--saitai-box-column-count) + var(--saitai-box-entry-space));
+}
 
-    .saitai-box-table[data-saitai-expanded] thead th:first-child {
-        width: var(--saitai-box-date-width);
-    }
+.saitai-box-table[data-saitai-stacked],
+.saitai-box-table[data-saitai-stacked] > :is(thead, tbody, tfoot) {
+    display: block;
+}
 
-    .saitai-box-table[data-saitai-expanded] thead .saitai-box-entry-column {
-        width: calc((100% - var(--saitai-box-date-width) - var(--saitai-box-entry-space)) / var(--saitai-box-column-count) + var(--saitai-box-entry-space));
-    }
+.saitai-box-table[data-saitai-stacked] {
+    --saitai-box-entry-size: 28px;
+    --saitai-box-entry-gap: 0.25rem;
+}
+
+.saitai-box-table[data-saitai-stacked] tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.25rem), 1fr));
+    gap: 0.4rem 0.35rem;
+    align-items: end;
+    padding: 0.5rem 0.55rem;
+    border-top: 1px solid var(--border);
+}
+
+.saitai-box-table[data-saitai-stacked] tr > :is(th, td) {
+    min-width: 0;
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: 0;
+}
+
+.saitai-box-table[data-saitai-stacked] thead th:first-child {
+    display: none;
+}
+
+.saitai-box-table[data-saitai-stacked] thead tr {
+    gap: 0.2rem 0.35rem;
+    padding-block: 0.35rem;
+}
+
+.saitai-box-table[data-saitai-stacked] .saitai-box-count-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 0.75rem;
+    line-height: 1.25;
+}
+
+.saitai-box-table[data-saitai-stacked] :is(tbody, tfoot) tr > :first-child {
+    grid-column: 1 / -1;
+}
+
+.saitai-box-table[data-saitai-stacked] .saitai-box-date-cell time {
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.saitai-box-table[data-saitai-stacked] tfoot tr {
+    background: var(--bg-main);
+}
+
+.saitai-box-table[data-saitai-stacked] .saitai-box-field-label {
+    display: block;
+    margin-bottom: 0.2rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.saitai-box-table[data-saitai-stacked] .saitai-box-entry-column .saitai-box-field-label {
+    margin-inline-start: var(--saitai-box-entry-size);
+}
+
+.saitai-box-table[data-saitai-stacked] :is(input, .saitai-box-entry-controls) {
+    width: 100%;
+}
+
+.saitai-box-table[data-saitai-stacked] input {
+    padding-inline: 0.25rem;
 }
 
 @container (max-width: 620px) {
-    .saitai-box-table,
-    .saitai-box-table tbody,
-    .saitai-box-table tfoot {
-        display: block;
-    }
-
-    .saitai-box-table {
-        --saitai-box-entry-size: 28px;
-        --saitai-box-entry-gap: 0.25rem;
-    }
-
-    .saitai-box-table thead {
-        display: none;
-    }
-
-    .saitai-box-table tr {
-        display: grid;
+    .saitai-box-table[data-saitai-stacked] tr {
         grid-template-columns: repeat(6, minmax(0, 1fr));
-        gap: 0.4rem 0.35rem;
-        align-items: end;
-        padding: 0.5rem 0.55rem;
-        border-top: 1px solid var(--border);
     }
 
-    .saitai-box-table tr > :is(th, td) {
+    .saitai-box-table[data-saitai-stacked] tr > :is(th, td) {
         grid-column: span 2;
-        min-width: 0;
-        height: auto;
-        padding: 0;
-        border: 0;
     }
 
-    .saitai-box-table tr > :first-child {
-        grid-column: 1 / -1;
-    }
-
-    .saitai-box-table tr > :is(:nth-child(2), :nth-child(3)) {
+    .saitai-box-table[data-saitai-stacked] tr > :is(:nth-child(2), :nth-child(3)) {
         grid-column: span 3;
-    }
-
-    .saitai-box-table .saitai-box-date-cell time {
-        font-size: 0.875rem;
-        font-weight: 700;
-    }
-
-    .saitai-box-table tfoot tr {
-        background: var(--bg-main);
-    }
-
-    .saitai-box-field-label {
-        display: block;
-        margin-bottom: 0.2rem;
-        color: var(--text-muted);
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-align: center;
-        overflow-wrap: anywhere;
-    }
-
-    .saitai-box-entry-column .saitai-box-field-label {
-        margin-inline-start: var(--saitai-box-entry-size);
-    }
-
-    .saitai-box-table :is(input, .saitai-box-entry-controls) {
-        width: 100%;
-    }
-
-    .saitai-box-table input {
-        padding-inline: 0.25rem;
     }
 }

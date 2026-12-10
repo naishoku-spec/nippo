@@ -64,6 +64,24 @@ test('kiri saitai box has one named type and the same independent totals and rec
     assert.deepEqual(getCounts(regular, 'completed', type), { [day]: 20 });
 });
 
+test('kiri column settings and counts use only its own product and balances', () => {
+    const id = 'column-inspection';
+    const regular = setColumnSettings(normalize(null), { [id]: { label: '検品', color: 'green' } });
+    let kiri = setColumnSettings(setUnfinishedTotal(normalize(null, 'saitai-box-kiri'), 50), {
+        [id]: { label: '桐の検品', action: 'blank-out', color: 'blue' }
+    });
+    kiri = setDailyCount(kiri, id, type, day, 2);
+    assert.strictEqual(setDailyCount(kiri, id, TYPE_IDS[1], day, 20), kiri);
+    const restored = normalize(JSON.parse(JSON.stringify(kiri)), 'saitai-box-kiri');
+    assert.deepEqual(Object.keys(restored.types), [type]);
+    assert.deepEqual(getCounts(restored, id, type), { [day]: 2 });
+    assert.equal(columnsFor(restored).at(-1).label, '桐の検品');
+    assert.equal(columnsFor(restored).at(-1).color, 'blue');
+    assert.equal(unfinishedTotal(restored), 48);
+    assert.equal(columnsFor(regular).at(-1).label, '検品');
+    assert.deepEqual(getCounts(regular, id, type), {});
+});
+
 test('editing or clearing a daily quantity applies only its difference', () => {
     for (const [mode, sign] of [['completed', -1], ['defects', -1], ['rework', 1]]) {
         const base = setUnfinishedTotal(normalize(null), 100);

@@ -1592,15 +1592,128 @@ span.flatpickr-weekday:nth-child(7n) {
     contain: inline-size;
 }
 
+.sliver-toolbar {
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.sliver-toolbar .sliver-section-toggle {
+    display: none;
+}
+
+#sliver-view-container .sliver-table {
+    --sliver-date-width: 5.25rem;
+    --sliver-min-stock-width: calc(var(--sliver-stock-columns, 20) * 3rem);
+    table-layout: fixed;
+    min-width: calc(var(--sliver-date-width) + var(--sliver-min-stock-width));
+}
+
+#sliver-view-container .sliver-date-col {
+    width: var(--sliver-date-width);
+}
+
+#sliver-view-container .sliver-table-wrapper:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+}
+
 @media (min-width: 901px) {
     #sliver-view-container .sliver-table th {
-        padding-inline: 0.4rem;
+        padding-inline: 0.25rem;
+    }
+
+    #sliver-view-container .sliver-input {
+        padding-inline: 0.25rem;
     }
 }
 
 @media (max-width: 1480px) {
     #sliver-view-container .sliver-table-wrapper {
         overflow-x: auto !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .sliver-toolbar .month-selector-stock {
+        gap: 2px;
+        padding: 2px;
+    }
+
+    .sliver-toolbar .month-display-stock {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+    }
+
+    .sliver-toolbar .month-display-stock select {
+        min-height: 40px;
+        padding-inline: 2px;
+        font-size: 0.875rem;
+    }
+
+    .sliver-toolbar .nav-btn-stock {
+        width: 24px;
+        height: 40px;
+    }
+
+    .sliver-toolbar .sliver-section-toggle {
+        display: flex;
+        gap: 2px;
+        padding: 2px;
+    }
+
+    .sliver-toolbar .sliver-section-toggle .toggle-btn {
+        width: 39px;
+        height: 40px;
+        padding: 0;
+    }
+
+    #sliver-view-container[data-sliver-section="P"] #sliver-panel-M,
+    #sliver-view-container[data-sliver-section="M"] #sliver-panel-P {
+        display: none;
+    }
+
+    #sliver-view-container .sliver-table-wrapper {
+        max-height: min(70dvh, 42rem);
+        overflow: auto !important;
+        scroll-padding: 3.5rem 0 0 4.25rem;
+    }
+
+    #sliver-view-container .sliver-table {
+        --sliver-date-width: 4.25rem;
+        min-width: calc(var(--sliver-date-width) + max(var(--sliver-min-stock-width), 250%)) !important;
+    }
+
+    #sliver-view-container .sliver-table th {
+        padding: 0.35rem 0.125rem !important;
+        font-size: 0.75rem !important;
+    }
+
+    #sliver-view-container .sliver-table thead tr:last-child th {
+        font-size: 0.7rem !important;
+        letter-spacing: 0;
+    }
+
+    #sliver-view-container .sliver-input {
+        font-size: 1rem !important;
+        height: 60px !important;
+    }
+
+    #sliver-view-container .sliver-date-col {
+        display: table-cell !important;
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background: var(--bg-card);
+        box-shadow: 1px 0 var(--border);
+    }
+
+    #sliver-view-container thead .sliver-date-col {
+        background: var(--bg-main);
+    }
+
+    #sliver-view-container .sliver-row-today .sliver-date-col {
+        background: #f0fdf4;
     }
 }
 
@@ -1735,15 +1848,6 @@ span.flatpickr-weekday:nth-child(7n) {
         width: 100% !important;
         border: none !important;
         background: transparent !important;
-    }
-
-    #sliver-view-container .sliver-table {
-        min-width: max(60rem, 250%) !important;
-    }
-
-    #sliver-view-container .sliver-input {
-        font-size: 1rem !important;
-        height: 60px !important;
     }
 
     /* Date column should be centered and thin */

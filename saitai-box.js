@@ -490,7 +490,7 @@
         const summaryInputs = [unfinishedInput, stockInput];
         const status = $('[data-saitai-status]');
         const logStatus = $('[data-saitai-log-status]');
-        const logScroll = $('[data-saitai-log-scroll]');
+        const log = $('.saitai-box-log');
         const logTable = $('table');
         const header = logTable.tHead.rows[0];
         const footer = logTable.tFoot.rows[0];
@@ -502,25 +502,17 @@
         const columnsError = $('[data-saitai-columns-error]');
         const addColumnButton = $('[data-saitai-column-add]');
         const columnsTitle = $('[data-saitai-columns-title]');
-        const isRegularBox = page === 'saitai-box';
-        const hasMonthTotal = id => isRegularBox || id !== 'finishedDefects';
+        const hasMonthTotal = id => page === 'saitai-box' || id !== 'finishedDefects';
 
         root.setAttribute('aria-label', title);
         unfinishedInput.id = `${page}-unfinished`;
         stockInput.id = `${page}-stock`;
         $('[data-saitai-total-label]').textContent = `無地${title}残数`;
         typeTabs.toggleAttribute('data-single-type', typeIds.length === 1);
-        columnsTrigger.hidden = !isRegularBox;
         columnsTitle.id = `${page}-columns-title`;
         columnsDialog.id = `${page}-columns`;
         columnsDialog.setAttribute('aria-labelledby', columnsTitle.id);
         columnsTrigger.setAttribute('aria-controls', columnsDialog.id);
-        if (isRegularBox) {
-            logScroll.setAttribute('data-saitai-sticky-head', '');
-            logScroll.setAttribute('role', 'region');
-            logScroll.setAttribute('aria-label', '日別記録');
-            logScroll.tabIndex = 0;
-        }
 
         const otherPage = page === 'saitai-box' ? 'saitai-box-kiri' : 'saitai-box';
         pageSwitch.href = `index.html?view=${otherPage}`;
@@ -537,7 +529,6 @@
         let hasConfirmedData = false;
         let columns = [];
         let columnsById = {};
-        let renderedMonth = '';
         let settingsBaseline;
         let sync;
 
@@ -554,11 +545,21 @@
 
         const fieldLabel = record => `<span class="saitai-box-field-label" data-saitai-field-label="${record}" aria-hidden="true"></span>`;
 
+        function fitLogColumns() {
+            const width = log.clientWidth;
+            if (!width) return;
+            const rem = parseFloat(global.getComputedStyle(doc.documentElement).fontSize) || 16;
+            const requiredWidth = (9 + columns.length * 7) * rem;
+            const crowded = columns.length > RECORDS.length && width < requiredWidth;
+            logTable.toggleAttribute('data-saitai-stacked', width <= 620 || crowded);
+        }
+
         const labelCells = section => {
             for (const caption of section.querySelectorAll('[data-saitai-field-label]')) {
                 const { id, label, color } = columnsById[caption.dataset.saitaiFieldLabel];
                 setText(caption, label);
                 caption.dataset.saitaiHeadingColor = headingColor(id, color);
+                if (caption.classList.contains('saitai-box-count-label')) caption.title = label;
             }
         };
 
@@ -674,14 +675,11 @@
 
         function renderPage(keepDrafts = false) {
             const draftsByDay = keepDrafts ? new Map([...dayRows].map(([day, { drafts }]) => [day, drafts])) : null;
-            const monthKey = `${year}-${month}`;
-            const scrollTop = monthKey === renderedMonth ? logScroll.scrollTop : 0;
-            const scrollLeft = logScroll.scrollLeft;
-            renderedMonth = monthKey;
             columns = columnsFor(hasConfirmedData ? data : { columnSettings: {} });
             columnsById = Object.fromEntries(columns.map(column => [column.id, column]));
             logTable.toggleAttribute('data-saitai-expanded', columns.length > RECORDS.length);
             logTable.style.setProperty('--saitai-box-column-count', String(columns.length));
+            fitLogColumns();
             header.innerHTML = '<th scope="col">日付</th>' + columns.map(({ id }, i) =>
                 `<th scope="col"${i === 0 ? ' class="saitai-box-entry-column"' : ''}><span class="saitai-box-count-label" data-saitai-field-label="${id}"></span></th>`).join('');
             footer.innerHTML = '<th scope="row">月合計</th>' + columns.map(({ id }) => hasMonthTotal(id)
@@ -724,8 +722,6 @@
                 });
             }
             renderValues(true);
-            logScroll.scrollTop = scrollTop;
-            logScroll.scrollLeft = scrollLeft;
         }
 
         function saveData(next) {
@@ -1030,6 +1026,8 @@
             });
         }
         renderPage();
+        if (global.ResizeObserver) new global.ResizeObserver(fitLogColumns).observe(log);
+        else global.addEventListener('resize', fitLogColumns);
         return { flushEdit };
     }
 

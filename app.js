@@ -1652,8 +1652,8 @@ const firebaseConfig = {
     measurementId: "G-SR8Y5NKQTZ"
 };
 
-const APP_BUILD_ID = '20261210-release-2026121004';
-const APP_BUILD_NUMBER = 2026121004;
+const APP_BUILD_ID = '20261210-release-2026121006';
+const APP_BUILD_NUMBER = 2026121006;
 const APP_VERSION_METADATA_PATH = 'app-version.json';
 const APP_VERSION_CHECK_INTERVAL_MS = 30000;
 const APP_LATEST_BUILD_LS_KEY = 'nippo_latest_app_build_number';
@@ -4627,6 +4627,7 @@ function initSliver() {
 
     // Setup month selector
     setupSliverMonthSelector();
+    setupSliverSectionToggle();
 
     if (database && window.SharedSync && !sliverDataSync) {
         sliverDataSync = SharedSync.createPathSync({
@@ -4690,6 +4691,27 @@ function calculateSliverEndBalance(typeData, year, month) {
         balance = balance + (dData.incoming || 0) - (dData.morning || 0) - (dData.evening || 0);
     }
     return balance;
+}
+
+function setupSliverSectionToggle() {
+    const toggle = document.getElementById('sliver-section-toggle');
+    const view = document.getElementById('sliver-view-container');
+    if (!toggle || !view) return;
+
+    const buttons = toggle.querySelectorAll('button[data-sliver-section]');
+    for (const button of buttons) {
+        button.addEventListener('click', () => {
+            const section = button.dataset.sliverSection;
+            if (section === view.dataset.sliverSection) return;
+            flushSliverPendingSave();
+            view.dataset.sliverSection = section;
+            for (const option of buttons) {
+                const selected = option === button;
+                option.setAttribute('aria-pressed', String(selected));
+                option.classList.toggle('active', selected);
+            }
+        });
+    }
 }
 
 function setupSliverMonthSelector() {
@@ -4786,6 +4808,7 @@ function renderSliverSection(section, sectionData, typesDef) {
     const tbody = document.getElementById(`sliverBody${section}`);
     const tfoot = document.getElementById(`sliverFoot${section}`);
     if (!thead || !tbody || !tfoot) return;
+    document.getElementById(`sliverTable${section}`)?.style.setProperty('--sliver-stock-columns', String(typesDef.length * 4));
 
     const daysInMonth = new Date(sliverCurrentYear, sliverCurrentMonth, 0).getDate();
     const today = new Date().toLocaleDateString('sv-SE');
