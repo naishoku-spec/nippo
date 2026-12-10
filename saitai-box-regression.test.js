@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const { TYPE_IDS, normalize, setDailyCount, getCounts, setUnfinishedTotal, unfinishedTotal, setStock,
-    removeDailyEntry, removeVisibleEntry, rebaseBoxDraft } = require('./saitai-box');
+    columnsFor, setColumnSettings, applyColumnDeletion, removeDailyEntry, removeVisibleEntry, rebaseBoxDraft } = require('./saitai-box');
 
 const day = '2026-12-04';
 const type = TYPE_IDS[0];
@@ -378,4 +378,247 @@ test('concurrent finished defect records preserve other columns without affectin
     assert.equal(unfinishedTotal(merged), 102);
     assert.equal(merged.types[type].stock, 10);
     assert.strictEqual(setDailyCount(merged, 'finishedDefects', type, '2026-02-31', 4), merged);
+});
+
+test('changing column labels and actions keeps prior counts and balances, including later corrections', () => {
+    const tomorrow = '2026-12-05';
+    let data = setStock(setUnfinishedTotal(normalize(null), 100), type, 40);
+    data = setDailyCount(data, 'completed', type, day, 30);
+    data = setDailyCount(data, 'defects', type, day, 5);
+    data = setDailyCount(data, 'stockUsed', type, day, 8);
+    const before = data;
+    data = setColumnSettings(data, {
+        completed: { label: '完成数', action: 'stock-in' },
+        defects: { label: '廃棄', action: 'record' },
+        stockUsed: { label: '使用記録', action: 'record' }
+    });
+    assert.strictEqual(data.types, before.types);
+    assert.strictEqual(data.defects, before.defects);
+    assert.equal(unfinishedTotal(data), 65);
+    assert.equal(data.types[type].stock, 32);
+    assert.deepEqual(columnsFor(data).map(column => column.label), ['完成数', '廃棄', '完成不良', '使用記録', '削り直し']);
+
+    data = setDailyCount(data, 'completed', type, tomorrow, 7);
+    data = setDailyCount(data, 'defects', type, tomorrow, 9);
+    data = setDailyCount(data, 'stockUsed', type, tomorrow, 4);
+    assert.equal(unfinishedTotal(data), 65);
+    assert.equal(data.types[type].stock, 39);
+    data = normalize(JSON.parse(JSON.stringify(data)));
+    data = setDailyCount(data, 'defects', type, day, 6);
+    assert.equal(unfinishedTotal(data), 64);
+    data = setColumnSettings(data, { completed: { label: '完成数', action: 'blank-in' } });
+    data = setDailyCount(data, 'completed', type, tomorrow, 2);
+    assert.equal(data.types[type].stock, 34);
+    assert.equal(unfinishedTotal(data), 64);
+    data = setDailyCount(data, 'completed', type, tomorrow, null);
+    data = setDailyCount(data, 'completed', type, tomorrow, 3);
+    assert.equal(data.types[type].stock, 32);
+    assert.equal(unfinishedTotal(data), 67);
+});
+
+test('additional columns keep independent daily and extra records and apply the five actions', () => {
+    const otherType = TYPE_IDS[1];
+    const settings = {
+        'column-a': { label: '検査', action: 'record' },
+        'column-b': { label: '仕掛減', action: 'blank-out' },
+        'column-c': { label: '仕掛増', action: 'blank-in' },
+        'column-d': { label: '在庫使用', action: 'stock-out' },
+        'column-e': { label: '入庫', action: 'stock-in' }
+    };
+    let data = setColumnSettings(setStock(setUnfinishedTotal(normalize(null), 100), type, 10), settings);
+    assert.deepEqual(columnsFor(data).slice(5).map(column => column.id), Object.keys(settings));
+    assert.strictEqual(setDailyCount(data, 'column-e', otherType, day, 5), data);
+    data = setDailyCount(data, 'column-a', type, day, 50);
+    data = setDailyCount(data, 'column-b', type, day, 9);
+    data = setDailyCount(data, 'column-c', type, day, 4, 'entry-add');
+    data = setDailyCount(data, 'column-d', type, day, 7);
+    data = setDailyCount(data, 'column-e', type, day, 6, 'entry-add');
+    assert.equal(unfinishedTotal(data), 95);
+    assert.equal(data.types[type].stock, 9);
+    assert.deepEqual(getCounts(data, 'column-c', type), { [day]: 4 });
+    assert.deepEqual(getCounts(data, 'column-c', otherType), {});
+    data = normalize(JSON.parse(JSON.stringify(data)));
+    assert.deepEqual(getCounts(data, 'column-a', type), { [day]: 50 });
+    assert.equal(data.types[type].stock, 9);
+    assert.strictEqual(setDailyCount(data, 'column-d', type, day, 17), data);
+
+    const removed = removeVisibleEntry(data, type, day, 'entry-add');
+    assert.equal(unfinishedTotal(removed), 91);
+    assert.equal(removed.types[type].stock, 3);
+    assert.deepEqual(getCounts(removed, 'column-c', type), {});
+    const used = setDailyCount(data, 'column-d', type, day, 13);
+    assert.equal(used.types[type].stock, 3);
+    assert.strictEqual(removeVisibleEntry(used, type, day, 'entry-add'), used);
+    assert.equal(setStock(used, type, 50).types[type].stock, 50);
+});
+
+test('a shared column that affects stock remains tied to the original product after a tab switch', () => {
+    const otherType = TYPE_IDS[1];
+    let data = setStock(setStock(normalize(null), type, 20), otherType, 30);
+    data = setColumnSettings(data, { defects: { label: '在庫廃棄', action: 'stock-out' } });
+    data = setDailyCount(data, 'defects', type, day, 10, 'entry-stock');
+    data = setDailyCount(normalize(data), 'defects', otherType, day, 8, 'entry-stock');
+    assert.equal(data.types[type].stock, 12);
+    assert.equal(data.types[otherType].stock, 30);
+    assert.equal(unfinishedTotal(data), 0);
+    const cleared = removeVisibleEntry(data, otherType, day, 'entry-stock');
+    assert.equal(cleared.types[type].stock, 20);
+    assert.equal(cleared.types[otherType].stock, 30);
+});
+
+test('sync merges a settings change and additional counts without reinterpreting the other device records', () => {
+    const tomorrow = '2026-12-05';
+    const base = setUnfinishedTotal(normalize(null), 100);
+    let local = setColumnSettings(base, {
+        completed: { label: '完成', action: 'record' },
+        'column-a': { label: '追加', action: 'blank-in' }
+    });
+    local = setDailyCount(local, 'completed', type, day, 30);
+    local = setDailyCount(local, 'column-a', type, day, 5, 'entry-a');
+    let remote = setDailyCount(base, 'completed', type, tomorrow, 40);
+    remote = setDailyCount(remote, 'rework', type, day, 2, 'entry-a');
+    const merged = normalize(rebaseBoxDraft(base, local, remote, readDraftReapply()));
+    assert.deepEqual(getCounts(merged, 'completed', type), { [day]: 30, [tomorrow]: 40 });
+    assert.equal(unfinishedTotal(merged), 67);
+    assert.deepEqual(getCounts(merged, 'column-a', type), { [day]: 5 });
+    assert.equal(columnsFor(merged).at(-1).label, '追加');
+    assert.equal(columnsFor(merged)[0].label, '完成');
+});
+
+test('hiding a column preserves its counts and balance effects, even if a visible slot is removed', () => {
+    const id = 'column-stock';
+    const slot = 'entry-mixed';
+    let data = setColumnSettings(setStock(setUnfinishedTotal(normalize(null), 100), type, 50), {
+        [id]: { label: '在庫廃棄', action: 'stock-out', color: 'green' }
+    });
+    data = setDailyCount(data, id, type, day, 4);
+    data = setDailyCount(data, id, type, day, 6, slot);
+    data = setDailyCount(data, 'completed', type, day, 8, slot);
+    data = setDailyCount(data, 'finishedDefects', type, day, 2, slot);
+    const hidden = normalize(setColumnSettings(data, { [id]: { hidden: true } }));
+    assert.equal(columnsFor(hidden).some(column => column.id === id), false);
+    assert.equal(columnsFor(hidden, true).at(-1).hidden, true);
+    assert.deepEqual(getCounts(hidden, id, type), { [day]: 10 });
+    assert.equal(hidden.types[type].stock, 40);
+    assert.equal(unfinishedTotal(hidden), 92);
+    assert.strictEqual(setDailyCount(hidden, id, type, day, 0), hidden);
+
+    const trimmed = removeVisibleEntry(hidden, type, day, slot);
+    assert.deepEqual(getCounts(trimmed, 'completed', type), {});
+    assert.deepEqual(getCounts(trimmed, 'finishedDefects'), {});
+    assert.deepEqual(getCounts(trimmed, id, type), { [day]: 10 });
+    assert.strictEqual(removeVisibleEntry(trimmed, type, day, slot), trimmed);
+    assert.equal(trimmed.types[type].stock, 40);
+    const restored = normalize(setColumnSettings(trimmed, { [id]: { hidden: false } }));
+    assert.deepEqual(columnsFor(restored).at(-1), { id, label: '在庫廃棄', action: 'stock-out', color: 'green', hidden: false });
+    assert.deepEqual(getCounts(restored, id, type), { [day]: 10 });
+});
+
+test('hiding an added column frees a visible slot and cannot hide an original field', () => {
+    const settings = Object.fromEntries(Array.from({ length: 15 }, (_, index) =>
+        [`column-${index}`, { label: String(index), action: 'record' }]));
+    const full = setColumnSettings(normalize(null), settings);
+    assert.equal(columnsFor(full).length, 20);
+    assert.strictEqual(setColumnSettings(full, { 'column-new': { label: '新規' } }), full);
+    const next = setColumnSettings(full, {
+        completed: { hidden: true, color: 'unsupported' },
+        'column-0': { hidden: true },
+        'column-new': { label: '新規' }
+    });
+    assert.equal(columnsFor(next).length, 20);
+    assert.equal(columnsFor(next, true).length, 21);
+    assert.equal(columnsFor(next)[0].hidden, false);
+    assert.equal(columnsFor(next)[0].color, 'default');
+    assert.strictEqual(setColumnSettings(next, { 'column-0': { hidden: false } }), next);
+});
+
+test('rebase keeps a concurrent heading color change and count when a column is hidden', () => {
+    const id = 'column-review';
+    const base = setColumnSettings(normalize(null), { [id]: { label: '確認', action: 'record' } });
+    const local = setColumnSettings(base, { [id]: { hidden: true } });
+    const remote = setDailyCount(setColumnSettings(base, { [id]: { color: 'blue' } }), id, type, day, 13);
+    const merged = normalize(rebaseBoxDraft(base, local, remote, readDraftReapply()));
+    assert.deepEqual(columnsFor(merged, true).at(-1), { id, label: '確認', action: 'record', color: 'blue', hidden: true });
+    assert.deepEqual(getCounts(merged, id, type), { [day]: 13 });
+});
+
+test('permanently deleting an additional column clears all months and products and reverses each saved action', () => {
+    const id = 'column-deleted';
+    const kept = 'column-kept';
+    const otherType = TYPE_IDS[1];
+    const oldDay = '2026-11-30';
+    const slot = 'entry-mixed';
+    let data = setStock(setStock(setUnfinishedTotal(normalize(null), 100), type, 100), otherType, 80);
+    data = setColumnSettings(data, { [id]: { label: '完成不良', action: 'blank-out' }, [kept]: { label: '検査' } });
+    data = setDailyCount(data, id, type, oldDay, 7);
+    data = setDailyCount(data, id, otherType, day, 12, slot);
+    data = setDailyCount(data, id, otherType, day, 3, 'entry-delete-only');
+    data = setDailyCount(data, 'completed', otherType, day, 5, slot);
+    data = setDailyCount(data, 'finishedDefects', otherType, day, 4, slot);
+    data = setDailyCount(data, kept, otherType, day, 9, slot);
+    data = setColumnSettings(data, { [id]: { action: 'stock-in' } });
+    data = setDailyCount(data, id, type, day, 8);
+    data = setColumnSettings(data, { [id]: { action: 'stock-out' } });
+    data = setDailyCount(data, id, otherType, day, 6);
+    data = normalize(setColumnSettings(data, { [id]: { hidden: true } }));
+    assert.equal(unfinishedTotal(data), 73);
+    assert.equal(data.types[type].stock, 108);
+    assert.equal(data.types[otherType].stock, 74);
+
+    const { data: next, error } = applyColumnDeletion(data, [id, id, 'completed', 'finishedDefects', 'column-missing']);
+    assert.equal(error, '');
+    assert.equal(unfinishedTotal(next), 95);
+    assert.equal(next.types[type].stock, 100);
+    assert.equal(next.types[otherType].stock, 80);
+    assert.equal(getCounts(next, id, type), undefined);
+    assert.equal(columnsFor(next, true).some(column => column.id === id), false);
+    assert.deepEqual(next.types[otherType].extraEntries[day], { [slot]: { completed: 5, [kept]: 9 } });
+    assert.deepEqual(getCounts(next, 'finishedDefects'), { [day]: 4 });
+    assert.equal(JSON.stringify(next).includes(id), false);
+    assert.deepEqual(normalize(next), next);
+    assert.strictEqual(applyColumnDeletion(next, [id, 'completed']).data, next);
+    assert.equal(data.types[otherType].stock, 74);
+});
+
+test('deleting a credited column cannot create negative stock or discard any records when the reversal is invalid', () => {
+    const id = 'column-restock';
+    let data = setColumnSettings(setStock(normalize(null), type, 0), { [id]: { label: '補充', action: 'stock-in' } });
+    data = setDailyCount(data, id, type, day, 12);
+    data = setDailyCount(data, 'stockUsed', type, day, 10, 'entry-use');
+    assert.equal(data.types[type].stock, 2);
+    const rejected = applyColumnDeletion(data, [id]);
+    assert.strictEqual(rejected.data, data);
+    assert.ok(rejected.error);
+    assert.deepEqual(getCounts(data, id, type), { [day]: 12 });
+});
+
+test('a conflicted deletion is cancelled without losing another device\'s records or unrelated column edits', () => {
+    const id = 'column-conflict';
+    const earlier = '2026-12-03';
+    let base = setColumnSettings(setUnfinishedTotal(normalize(null), 100), { [id]: { label: '対象', action: 'blank-out' } });
+    base = setDailyCount(base, id, type, earlier, 10);
+    const local = setColumnSettings(applyColumnDeletion(base, [id]).data, { completed: { label: '完成' } });
+    let remote = setDailyCount(base, id, type, day, 12, 'entry-new');
+    remote = setDailyCount(remote, 'completed', type, day, 3, 'entry-new');
+    const merged = normalize(rebaseBoxDraft(base, local, remote, readDraftReapply()));
+    assert.deepEqual(getCounts(merged, id, type), { [earlier]: 10, [day]: 12 });
+    assert.deepEqual(getCounts(merged, 'completed', type), { [day]: 3 });
+    assert.equal(columnsFor(merged)[0].label, '完成');
+    assert.equal(unfinishedTotal(merged), 75);
+});
+
+test('refreshing a stale draft does not recreate a server-deleted column or drop unrelated draft fields', () => {
+    const id = 'column-conflict';
+    let base = setColumnSettings(setUnfinishedTotal(normalize(null), 100), { [id]: { label: '対象', action: 'blank-out' } });
+    base = setDailyCount(base, id, type, day, 10);
+    const remote = applyColumnDeletion(base, [id]).data;
+    let local = setColumnSettings(base, { [id]: { label: '変更後' }, 'column-new': { label: '新規' } });
+    local = setDailyCount(local, id, type, day, 12, 'entry-new');
+    local = setDailyCount(local, 'column-new', type, day, 11, 'entry-new');
+    local = setDailyCount(local, 'completed', type, day, 7, 'entry-new');
+    const merged = normalize(rebaseBoxDraft(base, local, remote, readDraftReapply()));
+    assert.equal(JSON.stringify(merged).includes(id), false);
+    assert.deepEqual(getCounts(merged, 'column-new', type), { [day]: 11 });
+    assert.deepEqual(getCounts(merged, 'completed', type), { [day]: 7 });
+    assert.equal(unfinishedTotal(merged), 93);
 });

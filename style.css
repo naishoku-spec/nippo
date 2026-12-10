@@ -1585,6 +1585,25 @@ span.flatpickr-weekday:nth-child(7n) {
 .sliver-sub-2 { background: rgba(245, 158, 11, 0.04); }
 .sliver-sub-3 { background: rgba(236, 72, 153, 0.04); }
 
+#sliver-view-container .sliver-group-4 { border-top: 3px solid #0369a1 !important; color: #0369a1; }
+[data-theme="dark"] #sliver-view-container .sliver-group-4 { border-top-color: #38bdf8 !important; color: #38bdf8; }
+
+#sliver-view-container .sliver-table-wrapper {
+    contain: inline-size;
+}
+
+@media (min-width: 901px) {
+    #sliver-view-container .sliver-table th {
+        padding-inline: 0.4rem;
+    }
+}
+
+@media (max-width: 1480px) {
+    #sliver-view-container .sliver-table-wrapper {
+        overflow-x: auto !important;
+    }
+}
+
 .sliver-remaining {
     font-weight: 700;
     padding: 0.5rem;
@@ -1716,6 +1735,15 @@ span.flatpickr-weekday:nth-child(7n) {
         width: 100% !important;
         border: none !important;
         background: transparent !important;
+    }
+
+    #sliver-view-container .sliver-table {
+        min-width: max(60rem, 250%) !important;
+    }
+
+    #sliver-view-container .sliver-input {
+        font-size: 1rem !important;
+        height: 60px !important;
     }
 
     /* Date column should be centered and thin */

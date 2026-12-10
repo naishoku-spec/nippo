@@ -3,22 +3,22 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="app-build-number" content="2026120901">
+    <meta name="app-build-number" content="2026121004">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="app-build-id" content="20261209-release-2026120901">
+    <meta name="app-build-id" content="20261210-release-2026121004">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>2階製造 - 記録ツール</title>
-    <script src="local-entry.js?v=20261209-release-2026120901"></script>
+    <script src="local-entry.js?v=20261210-release-2026121004"></script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261209-release-2026120901">
-    <link rel="stylesheet" href="shift-preview.css?v=20261209-release-2026120901">
-    <link rel="stylesheet" href="shift-hours.css?v=20261209-release-2026120901">
-    <link rel="stylesheet" href="saitai-box.css?v=20261209-release-2026120901">
+    <link rel="stylesheet" href="style.css?v=20261210-release-2026121004">
+    <link rel="stylesheet" href="shift-preview.css?v=20261210-release-2026121004">
+    <link rel="stylesheet" href="shift-hours.css?v=20261210-release-2026121004">
+    <link rel="stylesheet" href="saitai-box.css?v=20261210-release-2026121004">
     <script>
         (function () {
             var initialView = new URLSearchParams(window.location.search).get('view');
@@ -37,12 +37,12 @@
     <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/ja.js"></script>
 
     <!-- Firebase SDK -->
-    <script src="firebase-storage.js?v=20261209-release-2026120901"></script>
+    <script src="firebase-storage.js?v=20261210-release-2026121004"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
-    <script src="shared-sync.js?v=20261209-release-2026120901"></script>
-    <script src="shift-rotation.js?v=20261209-release-2026120901"></script>
-    <script src="shift-hours.js?v=20261209-release-2026120901"></script>
+    <script src="shared-sync.js?v=20261210-release-2026121004"></script>
+    <script src="shift-rotation.js?v=20261210-release-2026121004"></script>
+    <script src="shift-hours.js?v=20261210-release-2026121004"></script>
 </head>
 
 <body>
@@ -723,6 +723,7 @@
                 <div class="saitai-box-page-links" role="group" aria-label="臍帯箱ページの切り替え">
                     <a class="saitai-box-page-switch" data-saitai-page-switch></a>
                     <a class="saitai-box-page-switch" href="index.html?view=saitai-box-plan" data-saitai-page-link="saitai-box-plan">生産予定</a>
+                    <button type="button" class="saitai-box-page-switch saitai-box-columns-trigger" data-saitai-columns-trigger aria-haspopup="dialog" hidden disabled>列設定</button>
                 </div>
 
                 <div class="saitai-box-types" data-saitai-types role="group" aria-label="臍帯箱の種類" aria-busy="true"></div>
@@ -742,12 +743,29 @@
                     <div class="saitai-box-log-status" data-saitai-log-status hidden>
                         <span class="saitai-box-status" data-saitai-status role="status">共有データを読み込み中</span>
                     </div>
-                    <table class="saitai-box-table" role="table">
-                        <thead><tr></tr></thead>
-                        <tbody></tbody>
-                        <tfoot><tr></tr></tfoot>
-                    </table>
+                    <div class="saitai-box-log-scroll" data-saitai-log-scroll>
+                        <table class="saitai-box-table" role="table">
+                            <thead><tr></tr></thead>
+                            <tbody></tbody>
+                            <tfoot><tr></tr></tfoot>
+                        </table>
+                    </div>
                 </div>
+
+                <dialog class="saitai-box-columns-dialog" data-saitai-columns-dialog>
+                    <form data-saitai-columns-form>
+                        <h2 data-saitai-columns-title tabindex="-1" autofocus>項目列の設定</h2>
+                        <div class="saitai-box-columns-list" data-saitai-columns-list></div>
+                        <p class="saitai-box-status is-error" data-saitai-columns-error role="alert" hidden></p>
+                        <div class="saitai-box-columns-actions">
+                            <button type="button" class="saitai-box-page-switch" data-saitai-column-add>＋ 列を追加</button>
+                            <div>
+                                <button type="button" class="saitai-box-page-switch" data-saitai-columns-cancel>取消</button>
+                                <button type="submit" class="saitai-box-page-switch saitai-box-columns-save">保存</button>
+                            </div>
+                        </div>
+                    </form>
+                </dialog>
             </template>
 
             <!-- ========================================== -->
@@ -997,9 +1015,9 @@
         </div>
     </div>
 
-    <script src="saitai-box.js?v=20261209-release-2026120901"></script>
-    <script src="saitai-box-plan.js?v=20261209-release-2026120901"></script>
-    <script src="app.js?v=20261209-release-2026120901"></script>
+    <script src="saitai-box.js?v=20261210-release-2026121004"></script>
+    <script src="saitai-box-plan.js?v=20261210-release-2026121004"></script>
+    <script src="app.js?v=20261210-release-2026121004"></script>
 </body>
 
 </html>

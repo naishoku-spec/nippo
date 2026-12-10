@@ -1652,8 +1652,8 @@ const firebaseConfig = {
     measurementId: "G-SR8Y5NKQTZ"
 };
 
-const APP_BUILD_ID = '20261209-release-2026120901';
-const APP_BUILD_NUMBER = 2026120901;
+const APP_BUILD_ID = '20261210-release-2026121004';
+const APP_BUILD_NUMBER = 2026121004;
 const APP_VERSION_METADATA_PATH = 'app-version.json';
 const APP_VERSION_CHECK_INTERVAL_MS = 30000;
 const APP_LATEST_BUILD_LS_KEY = 'nippo_latest_app_build_number';
@@ -4537,14 +4537,16 @@ const SLIVER_P_TYPES = [
     { key: 'type0', name: '1.0g 12mm [P]', shortName: '1.0g' },
     { key: 'type1', name: '1.5g 15mm [P]', shortName: '1.5g' },
     { key: 'type2', name: '2.5g 25mm [P]', shortName: '2.5g' },
-    { key: 'type3', name: '0.5g 7mm [P]', shortName: '0.5g' }
+    { key: 'type3', name: '0.5g 7mm [P]', shortName: '0.5g' },
+    { key: 'type4', name: '4.0g 30mm [P]', shortName: '4.0g' }
 ];
 
 const SLIVER_M_TYPES = [
     { key: 'type0', name: '4.0g 30mm [M]', shortName: '4.0g' },
     { key: 'type1', name: '4.5g 25mm [M]', shortName: '4.5g' },
     { key: 'type2', name: '8.0g 40mm [M]', shortName: '8.0g' },
-    { key: 'type3', name: '6.0g 40mm [M]', shortName: '6.0g' }
+    { key: 'type3', name: '6.0g 40mm [M]', shortName: '6.0g' },
+    { key: 'type4', name: '3.2g 30mm [M]', shortName: '3.2g' }
 ];
 
 const SLIVER_DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
@@ -4775,8 +4777,8 @@ function renderSliver() {
     const data = sliverAllData[key];
     if (!data) return;
 
-    renderSliverSection('P', data.p, SLIVER_P_TYPES);
-    renderSliverSection('M', data.m, SLIVER_M_TYPES);
+    renderSliverSection('P', data.p || {}, SLIVER_P_TYPES);
+    renderSliverSection('M', data.m || {}, SLIVER_M_TYPES);
 }
 
 function renderSliverSection(section, sectionData, typesDef) {
@@ -4911,11 +4913,14 @@ function updateSliverCell(input) {
     if (isNaN(value)) return;
 
     const key = `${sliverCurrentYear}-${sliverCurrentMonth}`;
-    if (!sliverAllData[key]) return;
-    if (!sliverAllData[key][section]) return;
-    if (!sliverAllData[key][section][typeKey]) return;
+    const monthData = sliverAllData[key];
+    if (!monthData || (section !== 'p' && section !== 'm')) return;
+    const typesDef = section === 'p' ? SLIVER_P_TYPES : SLIVER_M_TYPES;
+    const type = typesDef.find(t => t.key === typeKey);
+    if (!type) return;
 
-    const dataObj = sliverAllData[key][section][typeKey];
+    const sectionData = monthData[section] ||= {};
+    const dataObj = sectionData[typeKey] ||= { name: type.name, carryover: 0, days: {} };
 
     if (!dataObj.days) {
         dataObj.days = {};
@@ -5038,20 +5043,25 @@ function propagateSliverCarryover(year, month) {
         const nextYear = currentMonth === 12 ? currentYear + 1 : currentYear;
         const nextKey = `${nextYear}-${nextMonth}`;
 
-        if (!sliverAllData[nextKey]) break;
+        const nextData = sliverAllData[nextKey];
+        if (!nextData) break;
 
         let changed = false;
         ['p', 'm'].forEach(section => {
             const typesDef = section === 'p' ? SLIVER_P_TYPES : SLIVER_M_TYPES;
             typesDef.forEach(t => {
-                if (currentData[section] && currentData[section][t.key]) {
-                    const endBal = calculateSliverEndBalance(currentData[section][t.key], currentYear, currentMonth);
-                    if (sliverAllData[nextKey][section] && sliverAllData[nextKey][section][t.key]) {
-                        if (sliverAllData[nextKey][section][t.key].carryover !== endBal) {
-                            sliverAllData[nextKey][section][t.key].carryover = endBal;
-                            changed = true;
-                        }
-                    }
+                const currentType = currentData[section]?.[t.key];
+                if (!currentType) return;
+
+                const endBal = calculateSliverEndBalance(currentType, currentYear, currentMonth);
+                const nextType = nextData[section]?.[t.key];
+                if (nextType && nextType.carryover !== endBal) {
+                    nextType.carryover = endBal;
+                    changed = true;
+                } else if (!nextType && endBal !== 0) {
+                    const nextSection = nextData[section] ||= {};
+                    nextSection[t.key] = { name: t.name, carryover: endBal, days: {} };
+                    changed = true;
                 }
             });
         });
